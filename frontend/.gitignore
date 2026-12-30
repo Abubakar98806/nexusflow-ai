@@ -7,7 +7,7 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-# Environment. .env.development holds the shared local defaults, without secrets.
+# Environment. .env.development holds the shared local defaults, without accounts or secrets.
 .env
 .env.*
 !.env.example

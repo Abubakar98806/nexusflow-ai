@@ -173,4 +173,4 @@ Build `frontend/` on any static host. On Vercel, set the root directory to `fron
 | --- | --- |
 | `VITE_API_BASE_URL` | Public address of the API, ending in `/api` |
 
-Leave `VITE_SHORTCUT_EMAIL` and `VITE_SHORTCUT_PASSWORD` empty. Anyone can read `VITE_` values in the published JavaScript.
+Never put a secret in a `VITE_` variable, because its value ends up in the published JavaScript. The sign-in shortcut (`VITE_DEV_AUTOFILL_EMAIL` and `VITE_DEV_AUTOFILL_PASSWORD`) works only with `npm run dev`; production builds leave it out.

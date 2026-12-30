@@ -13,7 +13,9 @@ npm install
 npm run dev        # http://localhost:5174
 ```
 
-The development settings are in `.env.development`. Ports 8010 and 5174 are used so the app can run next to other Laravel and Vite projects.
+The development settings are in `.env.development`. That file is committed, so put personal values in `.env.development.local`, which git ignores. Ports 8010 and 5174 are used so the app can run next to other Laravel and Vite projects.
+
+To sign in faster during development, set `VITE_DEV_AUTOFILL_EMAIL` and `VITE_DEV_AUTOFILL_PASSWORD` in `.env.development.local`. Clicking the version number on `/login` then fills in that account. Production builds contain neither the shortcut nor its values.
 
 ## Build
 
@@ -22,12 +24,11 @@ npm run lint
 npm run build      # type-checks, then writes dist/
 ```
 
-Set these where you build:
+Set this where you build:
 
 | Variable | Purpose |
 | --- | --- |
 | `VITE_API_BASE_URL` | API address ending in `/api` |
-| `VITE_SHORTCUT_EMAIL`, `VITE_SHORTCUT_PASSWORD` | Optional. Clicking the version number on `/login` fills in this account. Both values can be read in the published JavaScript. |
 
 `vercel.json` sends every path to `index.html`. Other hosts need the same rule. The API must allow the site's origin in `CORS_ALLOWED_ORIGINS`.
 
