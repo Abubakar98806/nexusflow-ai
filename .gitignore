@@ -1,0 +1,38 @@
+# Environment files. Only the templates and the shared development defaults are committed.
+.env
+.env.*
+!.env.example
+!.env.development
+
+# Dependencies
+node_modules/
+/backend/vendor/
+
+# Keys and credentials
+/backend/storage/*.key
+/backend/auth.json
+*.pem
+
+# Local databases
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.db
+
+# Logs
+*.log
+
+# Build output and caches
+/frontend/dist/
+/backend/public/build/
+/backend/public/hot
+/backend/public/storage
+.phpunit.cache/
+.phpunit.result.cache
+*.tsbuildinfo
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
