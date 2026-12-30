@@ -1,58 +1,125 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# NexusFlow AI, API
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+REST API of [NexusFlow AI](../README.md): workspaces, sign-in, knowledge base, Copilot, leads, workflows and analytics. Laravel 13 on PHP 8.3, with MySQL 8 or TiDB Cloud.
 
-## About Laravel
+## Run it locally
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
-
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
-
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+Create a MySQL database named `nexusflow`, then:
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+composer install
+cp .env.example .env
+php artisan key:generate
+php artisan migrate --seed
+php artisan serve --port=8010
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+The [main README](../README.md#local-accounts) lists the seeded accounts. To start over, run `php artisan migrate:fresh --seed`. It deletes everything in the database.
 
-## Contributing
+## Requests
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+Sign in with `POST /api/login` and send the token with every other call:
 
-## Code of Conduct
+```
+Authorization: Bearer <token>
+X-Workspace-Slug: vanguard-logistics
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+Members always work in their own workspace, so the workspace header is optional for them. If they send one that isn't theirs, they get 403. A platform owner uses it to choose a workspace. Without it they read across all workspaces, and calls that change something answer 422.
 
-## Security Vulnerabilities
+Sign-in tokens last 12 hours, impersonation tokens 60 minutes.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+| Endpoint | Who | Purpose |
+| --- | --- | --- |
+| `GET /api/ping` | Anyone | Health check, without database access |
+| `POST /api/login` | Anyone | Sign in |
+| `POST /api/register` | Anyone | Create a workspace and its admin |
+| `POST /api/logout` | Signed in | End the current token |
+| `GET /api/me` | Everyone | Account, workspace and impersonation |
+| `GET /api/knowledge` | Everyone | List and search documents |
+| `GET /api/knowledge/{document}` | Everyone | One document with the text of its passages |
+| `POST /api/knowledge` | Admin, agent | Add a document as text, or as a `.txt` or `.md` file up to 1 MB |
+| `DELETE /api/knowledge/{document}` | Admin | Delete a document |
+| `POST /api/ai/ask` | Admin, agent | Ask a question, optionally in an existing conversation |
+| `GET /api/ai/conversations` | Admin, agent | Your own conversations |
+| `GET /api/ai/conversations/{conversation}` | Admin, agent | One of your conversations with its messages |
+| `GET /api/leads` | Everyone | List, filter and sort leads |
+| `PATCH /api/leads/{lead}` | Admin, agent | Update or assign a lead |
+| `GET /api/team` | Admin, agent | People in the workspace |
+| `GET /api/workflows` | Everyone | List workflows with their last run |
+| `POST /api/workflows` | Admin | Create a workflow |
+| `PUT /api/workflows/{workflow}` | Admin | Change a workflow |
+| `POST /api/workflows/{workflow}/execute` | Admin, agent | Run a workflow now |
+| `GET /api/analytics/overview` | Everyone | Figures for the last days, and revenue for platform owners |
+| `POST /api/admin/impersonate` | Platform owner | Open a session as a member |
+| `POST /api/admin/stop-impersonation` | Platform owner | End it, called with the platform owner's own token |
 
-## License
+"Everyone" means every signed-in member, viewers included. Platform owners can call every endpoint.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+| Status | Meaning |
+| --- | --- |
+| 401 | The token is missing or has expired |
+| 402 | The workspace is suspended |
+| 403 | The role or workspace doesn't allow this |
+| 404 | The record doesn't exist in this workspace |
+| 409 | The workflow is turned off |
+| 422 | Invalid input, or a platform owner hasn't chosen a workspace |
+| 429 | Too many requests; `Retry-After` says how many seconds to wait |
+
+Limits per minute: 120 calls per person, of which 30 can be questions or workflow runs, and 10 sign-in attempts per email address.
+
+## Where things are
+
+| Folder | Contents |
+| --- | --- |
+| `routes/api.php` | Every endpoint, grouped by who may call it |
+| `app/Actions` | Asking, indexing documents, registration, ending impersonation |
+| `app/Services/Knowledge` | Splitting documents, text analysis, BM25 retrieval |
+| `app/Services/Ai` | Answer engine, OpenAI and Gemini clients, built-in engine |
+| `app/Services/Workflows` | Graph validation, engine, and one class per step in `Nodes` |
+| `app/Services/Leads`, `app/Services/Analytics` | Lead scoring and reporting |
+| `app/Support/WorkspaceContext.php` | The workspace of the current request |
+| `database/seeders` | The two seeded companies and their history |
+| `docker/`, `Dockerfile`, `docker-entrypoint.sh` | Production image |
+
+- **Isolation:** models with a `workspace_id` use the `BelongsToWorkspace` trait, which limits their queries and fills in the workspace on new rows. `User` doesn't have it, so filter staff queries on `workspace_id` yourself.
+- **New workflow step:** add a class that implements `NodeHandler` and register it in `NodeRegistry`. The web app needs a matching entry in `frontend/src/features/workflows/node-catalog.ts`.
+- **MySQL and TiDB reorder the keys of JSON objects.** Compare them with `assertEquals`, not `assertSame`.
+
+## Settings
+
+[`.env.example`](.env.example) explains every setting. The ones you are most likely to change:
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `AI_PROVIDER` | `auto` | `auto` uses OpenAI, then Gemini, depending on which key is set, and otherwise the built-in engine. `openai`, `gemini` and `local` choose one. |
+| `OPENAI_API_KEY`, `GEMINI_API_KEY` | empty | Provider keys |
+| `AI_CONFIDENCE_THRESHOLD` | `0.45` | How sure the built-in engine must be to answer instead of escalating |
+| `CORS_ALLOWED_ORIGINS` | `*` | Addresses of the web app, separated by commas |
+| `SEED_USER_PASSWORD` | `password` | Password of the seeded accounts. The default is for local use only. |
+
+Limits for documents and workflows are in `config/nexusflow.php`.
+
+## Tests
+
+```bash
+php artisan test
+vendor/bin/pint --test
+```
+
+Tests run on in-memory SQLite. To run them on MySQL, use a separate database, because everything in it is deleted:
+
+```bash
+DB_CONNECTION=mysql DB_DATABASE=nexusflow_scratch php artisan test
+```
+
+## Deploy
+
+```bash
+docker build -t nexusflow-api .
+docker run -p 10000:10000 --env-file .env.production nexusflow-api
+```
+
+`.env.production` is ignored by git; keep it that way. The container waits for the database, runs the migrations and seeds an empty database before it starts serving. Set `RUN_MIGRATIONS` or `SEED_WORKSPACES` to `false` to skip those steps. The seeder is what creates the platform owner account.
+
+The variables that production needs, including `APP_KEY`, the database credentials with their SSL CA, and `SEED_USER_PASSWORD`, are in the [main README](../README.md#deploy).
