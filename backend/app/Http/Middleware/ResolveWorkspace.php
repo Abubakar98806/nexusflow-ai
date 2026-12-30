@@ -3,7 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\User;
-use App\Models\Workspace;
+use App\Repositories\Contracts\WorkspaceRepositoryInterface;
 use App\Support\WorkspaceContext;
 use Closure;
 use Illuminate\Http\Request;
@@ -22,7 +22,10 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class ResolveWorkspace
 {
-    public function __construct(private WorkspaceContext $context) {}
+    public function __construct(
+        private WorkspaceContext $context,
+        private WorkspaceRepositoryInterface $workspaces,
+    ) {}
 
     /**
      * Handle an incoming request.
@@ -43,7 +46,7 @@ class ResolveWorkspace
 
         if ($user->isSuperAdmin()) {
             if (filled($slug)) {
-                $workspace = Workspace::query()->where('slug', $slug)->first();
+                $workspace = $this->workspaces->findBySlug($slug);
                 abort_if($workspace === null, Response::HTTP_NOT_FOUND, 'Workspace not found.');
                 $this->context->set($workspace);
             } else {

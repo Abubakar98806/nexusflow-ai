@@ -3,8 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\ListConversationsRequest;
 use App\Http\Resources\ConversationResource;
-use App\Models\AiConversation;
+use App\Services\Ai\ConversationService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 
@@ -13,32 +14,20 @@ use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
  */
 class ConversationController extends Controller
 {
+    public function __construct(private ConversationService $conversations) {}
+
     /**
      * Latest activity first, without the messages.
      */
-    public function index(Request $request): AnonymousResourceCollection
+    public function index(ListConversationsRequest $request): AnonymousResourceCollection
     {
-        $filters = $request->validate([
-            'per_page' => ['nullable', 'integer', 'between:1,100'],
-        ]);
-
-        $conversations = AiConversation::query()
-            ->where('user_id', $request->user()->getKey())
-            ->latest('updated_at')
-            ->orderByDesc('id')
-            ->paginate($filters['per_page'] ?? 25)
-            ->withQueryString();
-
-        return ConversationResource::collection($conversations);
+        return ConversationResource::collection(
+            $this->conversations->list($request->user(), $request->validated())->withQueryString(),
+        );
     }
 
     public function show(Request $request, int $conversation): ConversationResource
     {
-        $record = AiConversation::query()
-            ->where('user_id', $request->user()->getKey())
-            ->with(['messages' => fn ($query) => $query->orderBy('created_at')->orderBy('id')])
-            ->findOrFail($conversation);
-
-        return ConversationResource::make($record);
+        return ConversationResource::make($this->conversations->find($request->user(), $conversation));
     }
 }

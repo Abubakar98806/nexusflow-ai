@@ -3,18 +3,16 @@
 namespace App\Services\Knowledge;
 
 use App\Models\KnowledgeChunk;
-use App\Models\KnowledgeDocument;
-use Illuminate\Contracts\Database\Eloquent\Builder;
+use App\Repositories\Contracts\KnowledgeChunkRepositoryInterface;
+use App\Repositories\Contracts\KnowledgeDocumentRepositoryInterface;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 
 /**
- * BM25 ranking over the active workspace's passages (the workspace global scope
- * applies to every query here).
+ * BM25 ranking over the active workspace's passages.
  *
- * The database narrows the search to passages holding at least one query term,
- * using JSON functions that MySQL 8, TiDB and SQLite all provide. Every passage
- * with a term is a candidate, so document frequencies are exact.
+ * The database narrows the search to passages holding at least one query term.
+ * Every passage with a term is a candidate, so document frequencies are exact.
  */
 class KnowledgeRetriever
 {
@@ -33,7 +31,11 @@ class KnowledgeRetriever
     /** Passages scoring below this share of the best one are not worth citing. */
     private const RELATIVE_CUTOFF = 0.4;
 
-    public function __construct(private TextAnalyzer $analyzer) {}
+    public function __construct(
+        private KnowledgeChunkRepositoryInterface $chunks,
+        private KnowledgeDocumentRepositoryInterface $documents,
+        private TextAnalyzer $analyzer,
+    ) {}
 
     /**
      * @param  string  $context  Earlier question in the conversation, used at a lower weight.
@@ -51,13 +53,11 @@ class KnowledgeRetriever
             $concepts,
         ))));
 
-        $total = KnowledgeChunk::query()->count();
-        $averageLength = max(1.0, (float) KnowledgeChunk::query()->avg('term_count'));
-        $candidates = $this->candidates($terms);
+        $total = $this->chunks->count();
+        $averageLength = max(1.0, $this->chunks->averageTermCount());
+        $candidates = $this->chunks->withAnyTerm($terms);
 
-        $titles = KnowledgeDocument::query()
-            ->whereKey($candidates->pluck('document_id')->unique()->values())
-            ->pluck('title', 'id');
+        $titles = $this->documents->titles($candidates->pluck('document_id')->unique()->values()->all());
         $titleTerms = $titles->map(fn (string $title): array => array_flip($this->analyzer->terms($title)));
 
         $concepts = $this->weigh($concepts, $candidates, $total);
@@ -99,7 +99,7 @@ class KnowledgeRetriever
             true,
         );
 
-        $contents = KnowledgeChunk::query()->whereKey(array_keys($scores))->pluck('content', 'id');
+        $contents = $this->chunks->contents(array_keys($scores));
         $byId = $candidates->keyBy('id');
         $chunks = [];
 
@@ -180,22 +180,6 @@ class KnowledgeRetriever
         }
 
         return $synonyms;
-    }
-
-    /**
-     * @param  list<string>  $terms
-     * @return Collection<int, KnowledgeChunk>
-     */
-    private function candidates(array $terms): Collection
-    {
-        return KnowledgeChunk::query()
-            ->select(['id', 'document_id', 'chunk_index', 'keywords_json', 'term_count'])
-            ->where(function (Builder $query) use ($terms): void {
-                foreach ($terms as $term) {
-                    $query->orWhereJsonContainsKey("keywords_json->{$term}");
-                }
-            })
-            ->get();
     }
 
     /**

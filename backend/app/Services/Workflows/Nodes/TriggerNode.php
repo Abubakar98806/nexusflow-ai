@@ -2,7 +2,7 @@
 
 namespace App\Services\Workflows\Nodes;
 
-use App\Models\Lead;
+use App\Repositories\Contracts\LeadRepositoryInterface;
 use App\Services\Workflows\RunContext;
 use App\Services\Workflows\StepResult;
 use App\Services\Workflows\WorkflowStepException;
@@ -12,6 +12,8 @@ use App\Services\Workflows\WorkflowStepException;
  */
 class TriggerNode implements NodeHandler
 {
+    public function __construct(private LeadRepositoryInterface $leads) {}
+
     public function rules(): array
     {
         return [
@@ -40,7 +42,7 @@ class TriggerNode implements NodeHandler
         $leadId = $context->payload['lead_id'] ?? null;
 
         if ($leadId !== null) {
-            $lead = is_numeric($leadId) ? Lead::query()->find((int) $leadId) : null;
+            $lead = is_numeric($leadId) ? $this->leads->find((int) $leadId) : null;
 
             if ($lead === null) {
                 throw new WorkflowStepException('The lead in the trigger payload does not exist in this workspace.');

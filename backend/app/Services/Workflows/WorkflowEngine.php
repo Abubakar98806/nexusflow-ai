@@ -6,6 +6,8 @@ use App\Enums\RunStatus;
 use App\Models\User;
 use App\Models\Workflow;
 use App\Models\WorkflowRun;
+use App\Repositories\Contracts\WorkflowRepositoryInterface;
+use App\Repositories\Contracts\WorkflowRunRepositoryInterface;
 use Throwable;
 
 /**
@@ -16,7 +18,11 @@ use Throwable;
  */
 class WorkflowEngine
 {
-    public function __construct(private NodeRegistry $registry) {}
+    public function __construct(
+        private NodeRegistry $registry,
+        private WorkflowRepositoryInterface $workflows,
+        private WorkflowRunRepositoryInterface $runs,
+    ) {}
 
     /**
      * @param  array<string, mixed>  $payload
@@ -25,8 +31,7 @@ class WorkflowEngine
     {
         $startedAt = hrtime(true);
 
-        $run = $workflow->runs()->create([
-            'workspace_id' => $workflow->workspace_id,
+        $run = $this->runs->create($workflow, [
             'triggered_by' => $user?->getKey(),
             'status' => RunStatus::Running,
             'trigger_payload_json' => $payload,
@@ -36,16 +41,13 @@ class WorkflowEngine
         $trace = $this->walk(new WorkflowGraph($workflow->nodes_json, $workflow->edges_json), new RunContext($payload));
         $hasFailed = in_array('failed', array_column($trace, 'status'), true);
 
-        $run->update([
+        $this->runs->update($run, [
             'status' => $hasFailed ? RunStatus::Failed : RunStatus::Completed,
             'execution_trace_json' => $trace,
             'duration_ms' => max(1, (int) round($this->elapsed($startedAt))),
         ]);
 
-        $workflow->newQuery()->whereKey($workflow->getKey())->toBase()->update([
-            'runs_count' => $workflow->getConnection()->raw('runs_count + 1'),
-            'last_run_at' => now(),
-        ]);
+        $this->workflows->recordRun($workflow);
 
         return $run;
     }

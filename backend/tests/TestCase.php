@@ -2,11 +2,11 @@
 
 namespace Tests;
 
-use App\Actions\IndexKnowledgeDocument;
 use App\Enums\UserRole;
 use App\Models\KnowledgeDocument;
 use App\Models\User;
 use App\Models\Workspace;
+use App\Services\Knowledge\DocumentIndexer;
 use App\Support\WorkspaceContext;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\Http;
@@ -40,7 +40,7 @@ abstract class TestCase extends BaseTestCase
     {
         return app(WorkspaceContext::class)->runAs(
             $workspace,
-            fn (): KnowledgeDocument => app(IndexKnowledgeDocument::class)->handle($title, 'Policy', $content),
+            fn (): KnowledgeDocument => app(DocumentIndexer::class)->index($title, 'Policy', $content),
         );
     }
 }

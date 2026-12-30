@@ -1,33 +1,32 @@
 <?php
 
-namespace App\Actions;
+namespace App\Services\Knowledge;
 
 use App\Enums\KnowledgeStatus;
-use App\Models\KnowledgeChunk;
 use App\Models\KnowledgeDocument;
 use App\Models\User;
-use App\Services\Knowledge\DocumentChunker;
-use App\Services\Knowledge\TextAnalyzer;
+use App\Repositories\Contracts\KnowledgeChunkRepositoryInterface;
+use App\Repositories\Contracts\KnowledgeDocumentRepositoryInterface;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Stores a document in the active workspace and indexes it into searchable chunks.
+ * Stores a document in the active workspace and indexes it into searchable passages.
  */
-class IndexKnowledgeDocument
+class DocumentIndexer
 {
-    private const INSERT_BATCH = 100;
-
     public function __construct(
+        private KnowledgeDocumentRepositoryInterface $documents,
+        private KnowledgeChunkRepositoryInterface $chunks,
         private DocumentChunker $chunker,
         private TextAnalyzer $analyzer,
     ) {}
 
-    public function handle(string $title, string $category, string $content, ?User $author = null): KnowledgeDocument
+    public function index(string $title, string $category, string $content, ?User $author = null): KnowledgeDocument
     {
         $passages = $this->chunker->chunk($content, (int) config('nexusflow.knowledge.chunk_characters'));
 
         return DB::transaction(function () use ($title, $category, $passages, $author): KnowledgeDocument {
-            $document = KnowledgeDocument::query()->create([
+            $document = $this->documents->create([
                 'created_by' => $author?->getKey(),
                 'title' => $title,
                 'category' => $category,
@@ -52,11 +51,9 @@ class IndexKnowledgeDocument
                 ];
             }
 
-            foreach (array_chunk($rows, self::INSERT_BATCH) as $batch) {
-                KnowledgeChunk::query()->insert($batch);
-            }
+            $this->chunks->insert($rows);
 
-            $document->update([
+            $this->documents->update($document, [
                 'status' => KnowledgeStatus::Indexed,
                 'token_count' => array_sum(array_column($rows, 'token_count')),
             ]);

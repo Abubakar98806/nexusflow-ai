@@ -68,21 +68,37 @@ Sign-in tokens last 12 hours, impersonation tokens 60 minutes.
 
 Limits per minute: 120 calls per person, of which 30 can be questions or workflow runs, and 10 sign-in attempts per email address.
 
+## How a request is handled
+
+```
+route -> Form Request -> controller -> service -> repository interface -> Eloquent repository
+```
+
+- **Form Requests** (`app/Http/Requests`) validate the input. Every endpoint that accepts input has its own class.
+- **Controllers** pass the validated input to one service and turn the result into an API resource.
+- **Services** (`app/Services`) hold the rules: what happens, in which order, inside which transaction, and what goes into the audit log.
+- **Repositories** hold the database queries. Services ask for an interface from `app/Repositories/Contracts`; `RepositoryServiceProvider` ties it to the class in `app/Repositories/Eloquent`.
+
+A new repository needs an interface, an Eloquent class and a line in `RepositoryServiceProvider`. Records named in the URL, such as `{lead}`, are loaded by Laravel's route model binding, already limited to the workspace.
+
 ## Where things are
 
 | Folder | Contents |
 | --- | --- |
 | `routes/api.php` | Every endpoint, grouped by who may call it |
-| `app/Actions` | Asking, indexing documents, registration, ending impersonation |
-| `app/Services/Knowledge` | Splitting documents, text analysis, BM25 retrieval |
-| `app/Services/Ai` | Answer engine, OpenAI and Gemini clients, built-in engine |
-| `app/Services/Workflows` | Graph validation, engine, and one class per step in `Nodes` |
-| `app/Services/Leads`, `app/Services/Analytics` | Lead scoring and reporting |
+| `app/Services/Auth` | Sign-in, registration, sign-out, impersonation |
+| `app/Services/Workspaces` | New workspaces with their starter documents, team list |
+| `app/Services/Knowledge` | Documents: splitting, indexing, text analysis, BM25 retrieval |
+| `app/Services/Ai` | Conversations, answer engine, OpenAI and Gemini clients, built-in engine |
+| `app/Services/Workflows` | Workflows: graph validation, engine, and one class per step in `Nodes` |
+| `app/Services/Leads`, `app/Services/Analytics` | Leads with their scoring, and reporting |
+| `app/Services/Audit` | Audit log entries |
+| `app/Repositories` | Database queries, one repository per model |
 | `app/Support/WorkspaceContext.php` | The workspace of the current request |
 | `database/seeders` | The two seeded companies and their history |
 | `docker/`, `Dockerfile`, `docker-entrypoint.sh` | Production image |
 
-- **Isolation:** models with a `workspace_id` use the `BelongsToWorkspace` trait, which limits their queries and fills in the workspace on new rows. `User` doesn't have it, so filter staff queries on `workspace_id` yourself.
+- **Isolation:** models with a `workspace_id` use the `BelongsToWorkspace` trait, which limits their queries and fills in the workspace on new rows. `User` doesn't have it, so repository methods about colleagues take a workspace id.
 - **New workflow step:** add a class that implements `NodeHandler` and register it in `NodeRegistry`. The web app needs a matching entry in `frontend/src/features/workflows/node-catalog.ts`.
 - **MySQL and TiDB reorder the keys of JSON objects.** Compare them with `assertEquals`, not `assertSame`.
 

@@ -2,15 +2,11 @@
 
 namespace App\Services\Analytics;
 
-use App\Enums\ConversationStatus;
-use App\Enums\LeadStatus;
-use App\Enums\MessageRole;
-use App\Enums\RunStatus;
-use App\Models\AiConversation;
-use App\Models\AiMessage;
-use App\Models\KnowledgeDocument;
-use App\Models\Lead;
-use App\Models\WorkflowRun;
+use App\Repositories\Contracts\AiConversationRepositoryInterface;
+use App\Repositories\Contracts\AiMessageRepositoryInterface;
+use App\Repositories\Contracts\KnowledgeDocumentRepositoryInterface;
+use App\Repositories\Contracts\LeadRepositoryInterface;
+use App\Repositories\Contracts\WorkflowRunRepositoryInterface;
 use Carbon\CarbonInterface;
 use Carbon\CarbonPeriod;
 
@@ -21,6 +17,14 @@ use Carbon\CarbonPeriod;
 class WorkspaceMetrics
 {
     private const HOT_LEAD_SCORE = 70;
+
+    public function __construct(
+        private AiConversationRepositoryInterface $conversations,
+        private AiMessageRepositoryInterface $messages,
+        private WorkflowRunRepositoryInterface $runs,
+        private LeadRepositoryInterface $leads,
+        private KnowledgeDocumentRepositoryInterface $documents,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -41,19 +45,8 @@ class WorkspaceMetrics
      */
     private function ai(CarbonInterface $since): array
     {
-        $conversations = AiConversation::query()
-            ->where('created_at', '>=', $since)
-            ->toBase()
-            ->selectRaw('count(*) as total, sum(case when status = ? then 1 else 0 end) as resolved', [ConversationStatus::Resolved->value])
-            ->first();
-
-        $answers = AiMessage::query()
-            ->where('role', MessageRole::Assistant)
-            ->where('created_at', '>=', $since)
-            ->toBase()
-            ->selectRaw('count(*) as total, avg(latency_ms) as latency, avg(confidence_score) as confidence')
-            ->selectRaw('sum(prompt_tokens) as prompt_tokens, sum(completion_tokens) as completion_tokens')
-            ->first();
+        $conversations = $this->conversations->totalsSince($since);
+        $answers = $this->messages->answerTotalsSince($since);
 
         $total = (int) $conversations->total;
         $resolved = (int) $conversations->resolved;
@@ -80,14 +73,7 @@ class WorkspaceMetrics
      */
     private function workflows(CarbonInterface $since): array
     {
-        $runs = WorkflowRun::query()
-            ->where('created_at', '>=', $since)
-            ->toBase()
-            ->selectRaw('count(*) as total, avg(duration_ms) as duration')
-            ->selectRaw('sum(case when status = ? then 1 else 0 end) as completed', [RunStatus::Completed->value])
-            ->selectRaw('sum(case when status = ? then 1 else 0 end) as failed', [RunStatus::Failed->value])
-            ->first();
-
+        $runs = $this->runs->totalsSince($since);
         $completed = (int) $runs->completed;
         $failed = (int) $runs->failed;
 
@@ -105,15 +91,7 @@ class WorkspaceMetrics
      */
     private function leads(): array
     {
-        $summary = Lead::query()
-            ->toBase()
-            ->selectRaw('count(*) as total, avg(score) as score')
-            ->selectRaw('sum(case when score >= ? then 1 else 0 end) as hot', [self::HOT_LEAD_SCORE])
-            ->selectRaw(
-                'sum(case when status not in (?, ?) then deal_value_cents else 0 end) as pipeline',
-                [LeadStatus::Won->value, LeadStatus::Lost->value],
-            )
-            ->first();
+        $summary = $this->leads->totals(self::HOT_LEAD_SCORE);
 
         return [
             'total' => (int) $summary->total,
@@ -131,13 +109,7 @@ class WorkspaceMetrics
      */
     private function leadCountsBy(string $column): object
     {
-        return (object) Lead::query()
-            ->toBase()
-            ->selectRaw("{$column} as label, count(*) as total")
-            ->groupBy($column)
-            ->pluck('total', 'label')
-            ->map(fn (int|string $total): int => (int) $total)
-            ->all();
+        return (object) $this->leads->countsBy($column)->all();
     }
 
     /**
@@ -146,8 +118,8 @@ class WorkspaceMetrics
     private function knowledge(): array
     {
         return [
-            'documents' => KnowledgeDocument::query()->count(),
-            'tokens' => (int) KnowledgeDocument::query()->sum('token_count'),
+            'documents' => $this->documents->count(),
+            'tokens' => $this->documents->tokenTotal(),
         ];
     }
 
@@ -158,30 +130,9 @@ class WorkspaceMetrics
      */
     private function daily(CarbonInterface $since): array
     {
-        $conversations = AiConversation::query()
-            ->where('created_at', '>=', $since)
-            ->toBase()
-            ->selectRaw('date(created_at) as day, count(*) as total')
-            ->selectRaw('sum(case when status = ? then 1 else 0 end) as resolved', [ConversationStatus::Resolved->value])
-            ->groupByRaw('date(created_at)')
-            ->get()
-            ->keyBy('day');
-
-        $answers = AiMessage::query()
-            ->where('role', MessageRole::Assistant)
-            ->where('created_at', '>=', $since)
-            ->toBase()
-            ->selectRaw('date(created_at) as day, avg(latency_ms) as latency, sum(prompt_tokens + completion_tokens) as tokens')
-            ->groupByRaw('date(created_at)')
-            ->get()
-            ->keyBy('day');
-
-        $runs = WorkflowRun::query()
-            ->where('created_at', '>=', $since)
-            ->toBase()
-            ->selectRaw('date(created_at) as day, count(*) as total')
-            ->groupByRaw('date(created_at)')
-            ->pluck('total', 'day');
+        $conversations = $this->conversations->dailyTotalsSince($since);
+        $answers = $this->messages->dailyAnswerTotalsSince($since);
+        $runs = $this->runs->dailyCountsSince($since);
 
         $rows = [];
 

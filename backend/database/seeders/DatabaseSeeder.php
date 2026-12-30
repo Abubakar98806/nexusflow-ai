@@ -2,13 +2,13 @@
 
 namespace Database\Seeders;
 
-use App\Actions\IndexKnowledgeDocument;
 use App\Enums\LeadStatus;
 use App\Enums\UserRole;
 use App\Models\Lead;
 use App\Models\User;
 use App\Models\Workflow;
 use App\Models\Workspace;
+use App\Services\Knowledge\DocumentIndexer;
 use App\Services\Leads\LeadScorer;
 use App\Support\WorkspaceContext;
 use Illuminate\Database\Seeder;
@@ -23,7 +23,7 @@ class DatabaseSeeder extends Seeder
 {
     public function __construct(
         private WorkspaceContext $context,
-        private IndexKnowledgeDocument $indexDocument,
+        private DocumentIndexer $indexer,
         private LeadScorer $scorer,
         private HistorySeeder $history,
     ) {}
@@ -71,8 +71,8 @@ class DatabaseSeeder extends Seeder
             $agents = $users->where('role', UserRole::Agent)->values();
 
             foreach ($blueprint->documents() as $position => $document) {
-                $this->indexDocument
-                    ->handle($document['title'], $document['category'], file_get_contents(__DIR__."/content/{$document['file']}"), $owner)
+                $this->indexer
+                    ->index($document['title'], $document['category'], file_get_contents(__DIR__."/content/{$document['file']}"), $owner)
                     ->forceFill(['created_at' => now()->subDays(90 - $position * 7), 'updated_at' => now()->subDays(21 - $position * 6)])
                     ->save();
             }

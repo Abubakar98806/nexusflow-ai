@@ -8,7 +8,7 @@ use App\Models\Workspace;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
- * Document rows only. Use the IndexKnowledgeDocument action for searchable passages.
+ * Document rows only. Use the DocumentIndexer service for searchable passages.
  *
  * @extends Factory<KnowledgeDocument>
  */

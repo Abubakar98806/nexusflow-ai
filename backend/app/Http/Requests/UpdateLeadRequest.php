@@ -45,4 +45,20 @@ class UpdateLeadRequest extends FormRequest
     {
         return ['assigned_agent_id.exists' => 'Choose an agent or admin of this workspace.'];
     }
+
+    /**
+     * Column values for the lead. Money is stored in cents.
+     *
+     * @return array<string, mixed>
+     */
+    public function attributesToSave(): array
+    {
+        $attributes = $this->safe()->except('deal_value');
+
+        if ($this->has('deal_value')) {
+            $attributes['deal_value_cents'] = (int) round($this->float('deal_value') * 100);
+        }
+
+        return $attributes;
+    }
 }

@@ -2,11 +2,10 @@
 
 namespace App\Services\Analytics;
 
-use App\Enums\MessageRole;
 use App\Enums\WorkspaceStatus;
-use App\Models\AiMessage;
-use App\Models\Scopes\WorkspaceScope;
 use App\Models\Workspace;
+use App\Repositories\Contracts\AiMessageRepositoryInterface;
+use App\Repositories\Contracts\WorkspaceRepositoryInterface;
 use Carbon\CarbonInterface;
 
 /**
@@ -14,21 +13,18 @@ use Carbon\CarbonInterface;
  */
 class PlatformMetrics
 {
+    public function __construct(
+        private WorkspaceRepositoryInterface $workspaces,
+        private AiMessageRepositoryInterface $messages,
+    ) {}
+
     /**
      * @return array<string, mixed>
      */
     public function collect(CarbonInterface $since): array
     {
-        $tokens = AiMessage::query()
-            ->withoutGlobalScope(WorkspaceScope::class)
-            ->where('role', MessageRole::Assistant)
-            ->where('created_at', '>=', $since)
-            ->toBase()
-            ->selectRaw('workspace_id, sum(prompt_tokens + completion_tokens) as tokens')
-            ->groupBy('workspace_id')
-            ->pluck('tokens', 'workspace_id');
-
-        $workspaces = Workspace::query()->withCount('users')->orderByDesc('mrr_cents')->orderBy('id')->get();
+        $tokens = $this->messages->tokensPerWorkspaceSince($since);
+        $workspaces = $this->workspaces->allWithUserCount();
 
         // Trials and suspended workspaces do not pay, so they do not count towards MRR.
         $paying = $workspaces->where('status', WorkspaceStatus::Active);

@@ -4,6 +4,7 @@ namespace App\Services\Workflows\Nodes;
 
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Repositories\Contracts\UserRepositoryInterface;
 use App\Services\Workflows\RunContext;
 use App\Services\Workflows\StepResult;
 use App\Services\Workflows\WorkflowStepException;
@@ -22,7 +23,10 @@ class NotifyTeamNode implements NodeHandler
     /** Mailers that record a message instead of sending it. */
     private const RECORDING_MAILERS = ['log', 'array'];
 
-    public function __construct(private WorkspaceContext $workspaces) {}
+    public function __construct(
+        private WorkspaceContext $workspaces,
+        private UserRepositoryInterface $users,
+    ) {}
 
     public function rules(): array
     {
@@ -71,16 +75,23 @@ class NotifyTeamNode implements NodeHandler
      */
     private function emails(string $recipients, RunContext $context): array
     {
-        $members = User::query()->where('workspace_id', $this->workspaces->id());
+        $workspaceId = $this->workspaces->id();
 
-        match ($recipients) {
-            'admins' => $members->where('role', UserRole::Admin),
-            'agents' => $members->where('role', UserRole::Agent),
-            'assigned_agent' => $members->whereKey($context->lead()->assigned_agent_id),
-            default => $members->where('email', $recipients),
+        $members = match ($recipients) {
+            'admins' => $this->users->membersWithRole($workspaceId, UserRole::Admin),
+            'agents' => $this->users->membersWithRole($workspaceId, UserRole::Agent),
+            'assigned_agent' => [$this->assignedAgent($workspaceId, $context)],
+            default => [$this->users->findInWorkspaceByEmail($workspaceId, $recipients)],
         };
 
-        return $members->orderBy('id')->pluck('email')->all();
+        return collect($members)->filter()->pluck('email')->all();
+    }
+
+    private function assignedAgent(int $workspaceId, RunContext $context): ?User
+    {
+        $agentId = $context->lead()->assigned_agent_id;
+
+        return $agentId === null ? null : $this->users->findInWorkspace($workspaceId, $agentId);
     }
 
     private function text(mixed $value): string

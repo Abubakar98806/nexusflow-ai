@@ -3,6 +3,7 @@
 namespace App\Services\Workflows\Nodes;
 
 use App\Enums\LeadStatus;
+use App\Repositories\Contracts\LeadRepositoryInterface;
 use App\Services\Workflows\RunContext;
 use App\Services\Workflows\StepResult;
 use Illuminate\Support\Str;
@@ -14,6 +15,8 @@ use Illuminate\Validation\Rule;
 class UpdateLeadNode implements NodeHandler
 {
     private const MAX_NOTES_LENGTH = 10_000;
+
+    public function __construct(private LeadRepositoryInterface $leads) {}
 
     public function rules(): array
     {
@@ -32,19 +35,19 @@ class UpdateLeadNode implements NodeHandler
     {
         $lead = $context->lead();
         $previousStatus = $lead->status;
+        $changes = ['last_activity_at' => now()];
 
         if (filled($config['status'] ?? null)) {
-            $lead->status = LeadStatus::from($config['status']);
+            $changes['status'] = LeadStatus::from($config['status']);
         }
 
         if (filled($config['note'] ?? null)) {
             $note = is_scalar($config['note']) ? (string) $config['note'] : json_encode($config['note'], JSON_UNESCAPED_UNICODE);
             // Keep the newest notes when the field is full.
-            $lead->notes = Str::substr(trim($lead->notes."\n".$note), -self::MAX_NOTES_LENGTH);
+            $changes['notes'] = Str::substr(trim($lead->notes."\n".$note), -self::MAX_NOTES_LENGTH);
         }
 
-        $lead->last_activity_at = now();
-        $lead->save();
+        $this->leads->update($lead, $changes);
 
         return new StepResult([
             'lead_id' => $lead->getKey(),

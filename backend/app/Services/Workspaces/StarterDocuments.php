@@ -1,80 +1,17 @@
 <?php
 
-namespace App\Actions;
-
-use App\Enums\UserRole;
-use App\Enums\WorkspacePlan;
-use App\Enums\WorkspaceStatus;
-use App\Models\User;
-use App\Models\Workspace;
-use App\Support\WorkspaceContext;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
+namespace App\Services\Workspaces;
 
 /**
- * Self-serve onboarding: a workspace with its own slug, its owner and two
- * starter documents, all or nothing.
+ * The documents a new workspace starts with, so the assistant can answer its
+ * first questions right away.
  */
-class RegisterWorkspace
+class StarterDocuments
 {
-    private const SLUG_LENGTH = 60;
-
-    public function __construct(
-        private WorkspaceContext $context,
-        private IndexKnowledgeDocument $indexDocument,
-    ) {}
-
-    /**
-     * @param  array{workspace_name: string, name: string, email: string, password: string, industry?: string|null, timezone?: string|null}  $data
-     */
-    public function handle(array $data): User
-    {
-        return DB::transaction(function () use ($data): User {
-            $workspace = Workspace::query()->create([
-                'name' => $data['workspace_name'],
-                'slug' => $this->uniqueSlug($data['workspace_name']),
-                'industry' => $data['industry'] ?? null,
-                'plan' => WorkspacePlan::Starter,
-                'status' => WorkspaceStatus::Trialing,
-                'mrr_cents' => WorkspacePlan::Starter->listPriceCents(),
-                'timezone' => $data['timezone'] ?? 'UTC',
-            ]);
-
-            $owner = User::query()->create([
-                'workspace_id' => $workspace->getKey(),
-                'name' => $data['name'],
-                'email' => $data['email'],
-                'role' => UserRole::Admin,
-                'job_title' => 'Workspace Owner',
-                'password' => $data['password'],
-            ]);
-
-            $this->context->runAs($workspace, function () use ($workspace, $owner): void {
-                foreach ($this->starterDocuments($workspace->name) as $document) {
-                    $this->indexDocument->handle($document['title'], $document['category'], $document['content'], $owner);
-                }
-            });
-
-            return $owner->setRelation('workspace', $workspace);
-        });
-    }
-
-    private function uniqueSlug(string $name): string
-    {
-        $base = trim(Str::limit(Str::slug($name), self::SLUG_LENGTH, ''), '-') ?: 'workspace';
-        $slug = $base;
-
-        for ($suffix = 2; Workspace::query()->where('slug', $slug)->exists(); $suffix++) {
-            $slug = "{$base}-{$suffix}";
-        }
-
-        return $slug;
-    }
-
     /**
      * @return list<array{title: string, category: string, content: string}>
      */
-    private function starterDocuments(string $workspaceName): array
+    public function for(string $workspaceName): array
     {
         return [
             [

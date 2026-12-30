@@ -5,8 +5,6 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Http\Request;
-use Illuminate\Support\Str;
 
 /**
  * Security and configuration events. actor_id is the account the action ran as;
@@ -25,28 +23,6 @@ class AuditLog extends Model
         return [
             'metadata' => 'array',
         ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $metadata
-     */
-    public static function record(
-        string $event,
-        User $actor,
-        Request $request,
-        array $metadata = [],
-        ?User $impersonator = null,
-        ?int $workspaceId = null,
-    ): self {
-        return self::query()->create([
-            'workspace_id' => $workspaceId ?? $actor->workspace_id,
-            'actor_id' => $actor->getKey(),
-            'impersonator_id' => $impersonator?->getKey() ?? $actor->impersonatorId(),
-            'event' => $event,
-            'metadata' => $metadata ?: null,
-            'ip_address' => $request->ip(),
-            'user_agent' => Str::limit((string) $request->userAgent(), 250, ''),
-        ]);
     }
 
     /**

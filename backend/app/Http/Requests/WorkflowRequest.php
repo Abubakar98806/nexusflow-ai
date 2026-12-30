@@ -10,17 +10,24 @@ use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 /**
- * Creating needs a full workflow. Updating accepts just the fields that change,
- * but nodes and edges always travel together.
+ * What creating and updating a workflow have in common. Nodes and edges always
+ * travel together.
  */
-class SaveWorkflowRequest extends FormRequest
+abstract class WorkflowRequest extends FormRequest
 {
+    /**
+     * The rule deciding whether the main fields must be sent.
+     *
+     * @return 'required'|'sometimes'
+     */
+    abstract protected function presence(): string;
+
     /**
      * @return array<string, mixed>
      */
     public function rules(): array
     {
-        $presence = $this->isMethod('POST') ? 'required' : 'sometimes';
+        $presence = $this->presence();
 
         return [
             'name' => [$presence, 'string', 'max:120'],

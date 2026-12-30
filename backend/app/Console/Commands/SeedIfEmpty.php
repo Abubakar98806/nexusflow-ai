@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use App\Models\Workspace;
+use App\Repositories\Contracts\WorkspaceRepositoryInterface;
 use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
@@ -15,7 +15,7 @@ class SeedIfEmpty extends Command
     /**
      * Execute the console command.
      */
-    public function handle(): int
+    public function handle(WorkspaceRepositoryInterface $workspaces): int
     {
         if (! Schema::hasTable('workspaces')) {
             $this->components->error('The workspaces table does not exist. Run the migrations first.');
@@ -23,7 +23,7 @@ class SeedIfEmpty extends Command
             return self::FAILURE;
         }
 
-        if (Workspace::query()->exists()) {
+        if ($workspaces->exists()) {
             $this->components->info('Workspaces already present; nothing to do.');
 
             return self::SUCCESS;
