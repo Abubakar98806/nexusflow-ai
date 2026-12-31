@@ -25,7 +25,7 @@ trait BuildsBlueprint
     ): array {
         return [
             'name' => $name,
-            'email' => Str::slug($name, '.').'@'.Str::slug($company).'.example',
+            'email' => self::email($name, $company),
             'company' => $company,
             'job_title' => $jobTitle,
             'company_size' => $companySize,
@@ -34,6 +34,11 @@ trait BuildsBlueprint
             'deal_value_cents' => $dealValue * 100,
             'message' => $message,
         ];
+    }
+
+    private static function email(string $name, string $company): string
+    {
+        return Str::slug($name, '.').'@'.Str::slug($company).'.example';
     }
 
     /**

@@ -24,18 +24,18 @@ export function StepNodeView({ id, data, selected }: NodeProps<StepNode>) {
   return (
     <div
       className={cn(
-        'relative w-56 rounded-xl border bg-surface px-3.5 py-3 text-left transition-[opacity,border-color,box-shadow]',
+        'relative w-62 rounded-xl border bg-surface px-3.5 py-3 text-left transition-[opacity,border-color,box-shadow]',
         selected ? 'border-accent ring-2 ring-accent/25' : hasProblem || state === 'failed' ? 'border-bad' : state === 'completed' ? 'border-good' : 'border-line-2',
         state === 'skipped' && 'opacity-50',
       )}
     >
-      {data.kind !== 'trigger' && <Handle type="target" position={Position.Left} />}
+      {data.kind !== 'trigger' && <Handle type="target" position={Position.Top} />}
       <div className="flex items-start gap-2.5">
-        <span className={cn('grid size-7 shrink-0 place-items-center rounded-lg', data.kind === 'trigger' ? 'bg-ink text-white' : 'bg-ink/6 text-ink')}>
+        <span className={cn('grid size-8 shrink-0 place-items-center rounded-lg', kind.tone)}>
           <Icon className="size-4" aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="text-sm leading-snug font-medium">{data.label}</p>
+          <p className="truncate text-sm leading-snug font-medium">{data.label}</p>
           <p className="mt-0.5 truncate text-xs text-ink-3">{summarize(data.kind, data.config)}</p>
           {hasProblem && !state && <p className="mt-1 text-xs font-medium text-bad">Needs attention</p>}
         </div>
@@ -47,11 +47,11 @@ export function StepNodeView({ id, data, selected }: NodeProps<StepNode>) {
       )}
       {data.kind === 'condition' ? (
         <>
-          <Handle id="true" type="source" position={Position.Right} style={{ top: '32%' }} />
-          <Handle id="false" type="source" position={Position.Right} style={{ top: '72%' }} />
+          <Handle id="true" type="source" position={Position.Bottom} style={{ left: '27%' }} />
+          <Handle id="false" type="source" position={Position.Bottom} style={{ left: '73%' }} />
         </>
       ) : (
-        <Handle type="source" position={Position.Right} />
+        <Handle type="source" position={Position.Bottom} />
       )}
     </div>
   )

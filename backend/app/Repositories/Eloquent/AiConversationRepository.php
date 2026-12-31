@@ -44,10 +44,11 @@ class AiConversationRepository implements AiConversationRepositoryInterface
         $conversation->touch();
     }
 
-    public function totalsSince(CarbonInterface $since): object
+    public function totalsBetween(CarbonInterface $from, CarbonInterface $until): object
     {
         return AiConversation::query()
-            ->where('created_at', '>=', $since)
+            ->where('created_at', '>=', $from)
+            ->where('created_at', '<', $until)
             ->toBase()
             ->selectRaw('count(*) as total, sum(case when status = ? then 1 else 0 end) as resolved', [ConversationStatus::Resolved->value])
             ->first();

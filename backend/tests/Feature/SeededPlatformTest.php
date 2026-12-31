@@ -31,14 +31,32 @@ class SeededPlatformTest extends TestCase
 
         $this->assertSame(['vanguard-logistics', 'finbridge-capital'], Workspace::query()->orderBy('id')->pluck('slug')->all());
         $this->assertSame(['pro', 'enterprise'], Workspace::query()->orderBy('id')->get()->map(fn ($workspace) => $workspace->plan->value)->all());
-        $this->assertSame(6, KnowledgeDocument::query()->has('chunks')->count());
-        $this->assertSame(3, Workflow::query()->count());
-        $this->assertSame(25, Lead::query()->count());
+        $this->assertSame(16, KnowledgeDocument::query()->has('chunks')->count());
+        $this->assertSame(5, Workflow::query()->count());
+        $this->assertSame(42, Lead::query()->count());
         $this->assertGreaterThan(50, AiConversation::query()->count());
         $this->assertSame((int) Workflow::query()->sum('runs_count'), WorkflowRun::query()->count());
         // Building the history must not leave its side effects behind.
         $this->assertSame(0, Lead::query()->whereNotNull('notes')->count());
         $this->assertSame('array', config('mail.default'));
+    }
+
+    public function test_a_production_server_is_not_seeded_with_known_passwords(): void
+    {
+        Workspace::query()->delete();
+        User::query()->delete();
+        $this->app->detectEnvironment(fn (): string => 'production');
+
+        config(['nexusflow.seed_owner_password' => 'password', 'nexusflow.seed_user_password' => 'password']);
+        $this->artisan('nexusflow:seed-if-empty')->assertFailed();
+        config(['nexusflow.seed_owner_password' => 'same-long-password', 'nexusflow.seed_user_password' => 'same-long-password']);
+        $this->artisan('nexusflow:seed-if-empty')->assertFailed();
+        $this->assertDatabaseCount('users', 0);
+
+        config(['nexusflow.seed_owner_password' => 'owner-long-password']);
+        $this->artisan('nexusflow:seed-if-empty')->assertSuccessful();
+        $this->postJson('/api/login', ['email' => 'admin@nexusflow.example', 'password' => 'same-long-password'])->assertUnprocessable();
+        $this->postJson('/api/login', ['email' => 'admin@nexusflow.example', 'password' => 'owner-long-password'])->assertOk();
     }
 
     public function test_every_seeded_account_can_sign_in_and_read_its_analytics(): void
@@ -72,6 +90,10 @@ class SeededPlatformTest extends TestCase
         $this->assertSame($overview->json('workflows.executions'), $daily->sum('workflow_executions'));
         $this->assertGreaterThan(0, $overview->json('ai.avg_response_latency_ms'));
 
+        $previous = AiConversation::query()->where('workspace_id', $workspace->id)->whereBetween('created_at', [now()->startOfDay()->subDays(59), now()->startOfDay()->subDays(29)->subSecond()])->count();
+        $overview->assertJsonPath('previous.ai.conversations', $previous)
+            ->assertJsonPath('leads.added', Lead::query()->where('workspace_id', $workspace->id)->where('created_at', '>=', now()->startOfDay()->subDays(29))->count());
+
         $this->getJson('/api/analytics/overview?days=7')->assertJsonCount(7, 'daily');
         $this->getJson('/api/analytics/overview?days=900')->assertJsonValidationErrors('days');
     }
@@ -88,12 +110,14 @@ class SeededPlatformTest extends TestCase
             ->assertJsonPath('platform.workspaces_total', 3)
             ->assertJsonPath('platform.workspaces_paying', 2)
             ->assertJsonPath('platform.workspaces.1.slug', 'finbridge-capital')
-            ->assertJsonPath('leads.total', 25);
+            ->assertJsonPath('leads.total', 42);
     }
 
     public function test_the_seeded_workflows_pass_the_api_validation_and_run(): void
     {
         $payloads = [
+            'Website Enquiry Intake' => fn (): array => ['name' => 'Ada Brooks', 'email' => 'ada@brooks-paper.example', 'company' => 'Brooks Paper', 'message' => 'What does storage cost per pallet?'],
+            'Unanswered Question Handover' => fn (): array => ['question' => 'Do you sell trucks?', 'asked_by' => 'Tom Lindqvist'],
             'High-Intent Lead Routing' => fn (): array => ['lead_id' => Lead::query()->orderByDesc('score')->whereRelation('workspace', 'slug', 'vanguard-logistics')->value('id')],
             'Delayed Shipment Response' => fn (): array => ['customer' => 'Lumen Lighting', 'shipment_reference' => 'VL-1', 'message' => 'Our Priority Express shipment was late, what credit do we get?'],
             'Compliance Inquiry Triage' => fn (): array => ['client' => 'Kestrel Software', 'question' => 'How are identity documents stored?'],

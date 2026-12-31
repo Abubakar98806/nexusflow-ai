@@ -16,6 +16,9 @@ use Illuminate\Validation\Rule;
  */
 class HttpRequestNode implements NodeHandler
 {
+    /** Marks requests made by a workflow, so our own webhooks can refuse them. */
+    public const ORIGIN_HEADER = 'X-NexusFlow-Workflow';
+
     private const MAX_RESPONSE_LENGTH = 2000;
 
     public function __construct(private OutboundUrlGuard $guard) {}
@@ -45,6 +48,7 @@ class HttpRequestNode implements NodeHandler
                 ->connectTimeout(4)
                 ->withoutRedirecting()
                 ->withOptions(['curl' => [CURLOPT_RESOLVE => ["{$host}:443:{$ip}"]]])
+                ->withHeaders([self::ORIGIN_HEADER => 'http-request'])
                 ->acceptJson()
                 ->send($method, $url, $method === 'GET' ? [] : ['json' => $config['body'] ?? $context->payload]);
         } catch (ConnectionException) {

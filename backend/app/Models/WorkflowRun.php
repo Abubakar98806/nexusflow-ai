@@ -30,6 +30,16 @@ class WorkflowRun extends Model
     }
 
     /**
+     * The person who started the run; nobody when it started by itself.
+     *
+     * @return BelongsTo<User, $this>
+     */
+    public function startedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'triggered_by');
+    }
+
+    /**
      * @return BelongsTo<Workflow, $this>
      */
     public function workflow(): BelongsTo

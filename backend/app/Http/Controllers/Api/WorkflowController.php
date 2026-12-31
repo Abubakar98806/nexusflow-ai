@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ExecuteWorkflowRequest;
+use App\Http\Requests\ListWorkflowRunsRequest;
 use App\Http\Requests\ListWorkflowsRequest;
 use App\Http\Requests\StoreWorkflowRequest;
 use App\Http\Requests\UpdateWorkflowRequest;
@@ -12,6 +13,7 @@ use App\Http\Resources\WorkflowRunResource;
 use App\Models\Workflow;
 use App\Services\Workflows\WorkflowService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Http\Response;
 
@@ -34,6 +36,22 @@ class WorkflowController extends Controller
     public function update(UpdateWorkflowRequest $request, Workflow $workflow): WorkflowResource
     {
         return WorkflowResource::make($this->workflows->update($workflow, $request->attributesToSave(), $request->user()));
+    }
+
+    /**
+     * Replaces the webhook address, for when the old one became known.
+     */
+    public function renewWebhook(Request $request, Workflow $workflow): WorkflowResource
+    {
+        return WorkflowResource::make($this->workflows->renewWebhook($workflow, $request->user()));
+    }
+
+    /**
+     * Newest first.
+     */
+    public function runs(ListWorkflowRunsRequest $request, Workflow $workflow): AnonymousResourceCollection
+    {
+        return WorkflowRunResource::collection($this->workflows->runs($workflow, $request->validated())->withQueryString());
     }
 
     /**

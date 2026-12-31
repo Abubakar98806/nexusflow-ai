@@ -13,12 +13,13 @@ import {
   type Edge,
   type NodeTypes,
 } from '@xyflow/react'
-import { History, Play, Plus, Save } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Play, Plus, Save } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useBlocker, useNavigate } from 'react-router'
 import { Button } from '../../components/ui/Button'
 import { Dialog } from '../../components/ui/Dialog'
 import { SelectField, TextArea, TextField } from '../../components/ui/Field'
+import { Segmented } from '../../components/ui/Segmented'
 import { InlineError } from '../../components/ui/States'
 import { api, ApiError } from '../../lib/api'
 import { plural } from '../../lib/format'
@@ -28,18 +29,22 @@ import { useAccount } from '../../state/session-context'
 import { useToast } from '../../state/toast-context'
 import { CanvasContext, type StepState } from './canvas-context'
 import { BRANCH_LABEL, canonical, EDGE_DEFAULTS, followedEdges, newId, placeholdersFor, requiredFields, toEdges, toNodes, toPayload, upstream, type Details, type StepNode } from './graph'
-import { ADDABLE, NODE_KINDS, TRIGGERS } from './node-catalog'
+import { ADDABLE, NODE_KINDS, TRIGGER_NOTES, TRIGGERS } from './node-catalog'
 import { NodeInspector } from './NodeInspector'
 import { RunDialog } from './RunDialog'
+import { RunPanel } from './RunPanel'
 import { StepNodeView } from './StepNodeView'
-import { TracePanel } from './TracePanel'
 import { useReplay } from './useReplay'
+import { WebhookAddress } from './WebhookAddress'
 
 const NODE_TYPES: NodeTypes = { step: StepNodeView }
 
-const FIT = { padding: '28px', maxZoom: 1 } as const
+const FIT = { padding: '24px', maxZoom: 1 } as const
 
-export type WorkflowDraft = Pick<Workflow, 'name' | 'description' | 'trigger_type' | 'is_active' | 'nodes' | 'edges'> & { id: number | null; last_run: Workflow['last_run'] }
+/** Room a step takes on the canvas, for placing new ones. */
+const STEP = { width: 248, height: 64, gap: 125 }
+
+export type WorkflowDraft = Pick<Workflow, 'name' | 'description' | 'trigger_type' | 'is_active' | 'webhook_token' | 'nodes' | 'edges'> & { id: number | null; last_run: Workflow['last_run'] }
 
 /** Remount with a key per workflow: the canvas owns its state from then on. */
 export function Builder(props: { workflow: WorkflowDraft }) {
@@ -90,7 +95,8 @@ function BuilderCanvas({ workflow }: { workflow: WorkflowDraft }) {
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>(toEdges(workflow.edges))
   const [savedVersion, setSavedVersion] = useState(() => canonical(toPayload(details, toNodes(workflow.nodes), toEdges(workflow.edges))))
   const [isRunOpen, setRunOpen] = useState(false)
-  const [isLogOpen, setLogOpen] = useState(false)
+  const [panel, setPanel] = useState<'setup' | 'runs'>('setup')
+  const isLogOpen = panel === 'runs'
   const [isInspectorOpen, setInspectorOpen] = useState(false)
   const [sentIds, setSentIds] = useState<string[]>([])
   const replay = useReplay()
@@ -125,7 +131,8 @@ function BuilderCanvas({ workflow }: { workflow: WorkflowDraft }) {
     onMutate: () => replay.show(null),
     onSuccess: (run) => {
       setRunOpen(false)
-      setLogOpen(true)
+      setPanel('runs')
+      select(null)
       replay.show(run)
       for (const key of ['workflows', 'leads', 'analytics']) {
         void queryClient.invalidateQueries({ queryKey: [scope, key] })
@@ -155,17 +162,17 @@ function BuilderCanvas({ workflow }: { workflow: WorkflowDraft }) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [isDirty, readOnly])
 
-  // The log takes part of the canvas, so bring the whole graph back into view.
+  // On small screens the runs take part of the canvas, so bring the whole graph back into view.
   const { fitView } = flow
   const isFirstFit = useRef(true)
   useEffect(() => {
-    if (isFirstFit.current) {
+    if (isFirstFit.current || isWide) {
       isFirstFit.current = false
       return
     }
     const frame = window.requestAnimationFrame(() => void fitView({ ...FIT, duration: 250 }))
     return () => window.cancelAnimationFrame(frame)
-  }, [isLogOpen, fitView])
+  }, [isLogOpen, isWide, fitView])
 
   const states = new Map<string, StepState>(isLogOpen ? replay.steps.map((step) => [step.node_id, step.status]) : [])
   if (isLogOpen && replay.next && replay.next.status !== 'skipped') {
@@ -180,9 +187,9 @@ function BuilderCanvas({ workflow }: { workflow: WorkflowDraft }) {
     const id = newId(kind, nodes.map((node) => node.id))
     const after = selected ?? nodes.at(-1)
     const isOutletFree = after && after.data.kind !== 'condition' && !edges.some(({ source }) => source === after.id)
-    let position = after ? { x: after.position.x + 280, y: after.position.y } : { x: 0, y: 160 }
-    while (nodes.some((node) => Math.abs(node.position.x - position.x) < 230 && Math.abs(node.position.y - position.y) < 90)) {
-      position = { ...position, y: position.y + 120 }
+    let position = after ? { x: after.position.x, y: after.position.y + STEP.gap } : { x: 0, y: 0 }
+    while (nodes.some((node) => Math.abs(node.position.x - position.x) < STEP.width && Math.abs(node.position.y - position.y) < STEP.height)) {
+      position = { ...position, x: position.x + STEP.width + 42 }
     }
     const node: StepNode = { id, type: 'step', position, selected: true, data: { kind, label: NODE_KINDS[kind].name, config: { ...NODE_KINDS[kind].config } } }
 
@@ -190,13 +197,16 @@ function BuilderCanvas({ workflow }: { workflow: WorkflowDraft }) {
     if (isOutletFree) {
       setEdges((all) => [...all, { id: `${after.id}--${id}`, source: after.id, target: id, sourceHandle: null, ...EDGE_DEFAULTS }])
     }
+    setPanel('setup')
     setInspectorOpen(true)
 
     const { x: panX, y: panY, zoom } = flow.getViewport()
-    const width = canvas.current?.clientWidth ?? 0
-    const right = (position.x + 240) * zoom + panX
-    if (right > width || position.x * zoom + panX < 0) {
-      void flow.setViewport({ x: panX - (right - width) - 24, y: panY, zoom }, { duration: 250 })
+    const { clientWidth = 0, clientHeight = 0 } = canvas.current ?? {}
+    const right = (position.x + STEP.width) * zoom + panX
+    const bottom = (position.y + STEP.height) * zoom + panY
+    const isBeside = right > clientWidth || position.x * zoom + panX < 0
+    if (isBeside || bottom > clientHeight) {
+      void flow.setViewport({ x: isBeside ? panX - (right - clientWidth) - 24 : panX, y: bottom > clientHeight ? panY - (bottom - clientHeight) - 24 : panY, zoom }, { duration: 250 })
     }
   }
 
@@ -219,15 +229,37 @@ function BuilderCanvas({ workflow }: { workflow: WorkflowDraft }) {
     <NodeInspector
       key={selected.id}
       node={selected}
-      placeholders={placeholdersFor(selected.id, nodes, edges)}
+      placeholders={placeholdersFor(selected.id, nodes, edges, details.trigger_type)}
       problems={problems.nodes.get(selected.id) ?? {}}
       readOnly={readOnly}
       onChange={(change) => setNodes((all) => all.map((node) => (node.id === selected.id ? { ...node, data: { ...node.data, ...change } } : node)))}
       onDelete={() => remove(selected.id)}
     />
   ) : (
-    <WorkflowDetails details={details} onChange={setDetails} readOnly={readOnly} errors={save.error} />
+    <WorkflowDetails details={details} onChange={setDetails} readOnly={readOnly} errors={save.error}>
+      {details.trigger_type === 'webhook' && !readOnly && <WebhookAddress workflowId={workflow.id} token={workflow.webhook_token} />}
+    </WorkflowDetails>
   )
+
+  const showRuns = () => {
+    setPanel('runs')
+    select(null)
+    if (!replay.run && workflow.last_run) {
+      replay.show(workflow.last_run, false)
+    }
+  }
+  const panelSwitch = (
+    <Segmented
+      label="Panel"
+      options={[
+        { value: 'setup', label: 'Setup' },
+        { value: 'runs', label: 'Runs' },
+      ]}
+      value={panel}
+      onChange={(next) => (next === 'runs' ? showRuns() : setPanel('setup'))}
+    />
+  )
+  const runPanel = <RunPanel workflowId={workflow.id} run={replay.run} steps={replay.steps} isStarting={execute.isPending} onShow={(run) => replay.show(run, false)} onSelect={select} />
 
   return (
     <CanvasContext value={{ states, problems: problems.nodes }}>
@@ -245,17 +277,7 @@ function BuilderCanvas({ workflow }: { workflow: WorkflowDraft }) {
                 {selected ? 'Edit step' : 'Settings'}
               </Button>
             )}
-            {workflow.last_run && (
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  setLogOpen(true)
-                  replay.show(replay.run ?? workflow.last_run, false)
-                }}
-              >
-                <History className="size-4" aria-hidden /> Last run
-              </Button>
-            )}
+            {!isWide && panelSwitch}
             {!readOnly && (
               <Button variant="secondary" disabled={!isDirty} busy={save.isPending} onClick={() => save.mutate()}>
                 {!save.isPending && <Save className="size-4" aria-hidden />} Save workflow
@@ -297,7 +319,10 @@ function BuilderCanvas({ workflow }: { workflow: WorkflowDraft }) {
                 onEdgesChange={onEdgesChange}
                 onConnect={connect}
                 isValidConnection={isValidConnection}
-                onNodeClick={() => setInspectorOpen(true)}
+                onNodeClick={() => {
+                  setPanel('setup')
+                  setInspectorOpen(true)
+                }}
                 nodesDraggable={!readOnly}
                 nodesConnectable={!readOnly}
                 deleteKeyCode={readOnly ? null : ['Delete', 'Backspace']}
@@ -310,19 +335,17 @@ function BuilderCanvas({ workflow }: { workflow: WorkflowDraft }) {
                 <Controls showInteractive={false} />
               </ReactFlow>
             </div>
-            {isLogOpen && (
-              <TracePanel
-                run={replay.run}
-                steps={replay.steps}
-                onSelect={select}
-                onClose={() => setLogOpen(false)}
-              />
+            {isLogOpen && !isWide && (
+              <section aria-label="Runs" className="h-72 shrink-0 overflow-y-auto border-t border-line bg-surface p-5">
+                {runPanel}
+              </section>
             )}
           </div>
 
           {isWide ? (
-            <aside aria-label="Inspector" className="w-80 shrink-0 overflow-y-auto border-l border-line bg-surface p-5">
-              {inspector}
+            <aside aria-label={isLogOpen ? 'Runs' : 'Setup'} className="flex w-88 shrink-0 flex-col border-l border-line bg-surface">
+              <div className="flex h-13 shrink-0 items-center border-b border-line px-5">{panelSwitch}</div>
+              <div className="min-h-0 flex-1 overflow-y-auto p-5">{isLogOpen ? runPanel : inspector}</div>
             </aside>
           ) : (
             isInspectorOpen && (
@@ -392,7 +415,7 @@ function AddStep({ onAdd }: { onAdd: (kind: NodeType) => void }) {
         className="inset-auto m-0 mt-1.5 w-72 rounded-xl border border-line bg-surface p-1.5 shadow-pop [position-anchor:--add-step] [left:anchor(left)] [top:anchor(bottom)]"
       >
         {ADDABLE.map((kind) => {
-          const { name, about, icon: Icon } = NODE_KINDS[kind]
+          const { name, about, icon: Icon, tone } = NODE_KINDS[kind]
           return (
             <button
               key={kind}
@@ -403,7 +426,7 @@ function AddStep({ onAdd }: { onAdd: (kind: NodeType) => void }) {
               }}
               className="flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left hover:bg-ink/4"
             >
-              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-ink/6">
+              <span className={`grid size-7 shrink-0 place-items-center rounded-lg ${tone}`}>
                 <Icon className="size-4" aria-hidden />
               </span>
               <span>
@@ -418,7 +441,16 @@ function AddStep({ onAdd }: { onAdd: (kind: NodeType) => void }) {
   )
 }
 
-function WorkflowDetails({ details, onChange, readOnly, errors }: { details: Details; onChange: (details: Details) => void; readOnly: boolean; errors: unknown }) {
+interface WorkflowDetailsProps {
+  details: Details
+  onChange: (details: Details) => void
+  readOnly: boolean
+  errors: unknown
+  /** Shown below the trigger. */
+  children: ReactNode
+}
+
+function WorkflowDetails({ details, onChange, readOnly, errors, children }: WorkflowDetailsProps) {
   const field = (name: string) => (errors instanceof ApiError ? errors.field(name) : undefined)
 
   return (
@@ -437,10 +469,10 @@ function WorkflowDetails({ details, onChange, readOnly, errors }: { details: Det
         error={field('description')}
       />
       <SelectField
-        label="Meant for"
+        label="Starts on"
         value={details.trigger_type}
         onChange={(event) => onChange({ ...details, trigger_type: event.target.value as TriggerType })}
-        hint="Runs start from this page or from the API."
+        hint={TRIGGER_NOTES[details.trigger_type].about}
         error={field('trigger_type')}
       >
         {Object.entries(TRIGGERS).map(([value, name]) => (
@@ -449,11 +481,12 @@ function WorkflowDetails({ details, onChange, readOnly, errors }: { details: Det
           </option>
         ))}
       </SelectField>
+      {children}
       <label className="flex items-start gap-2.5 text-sm">
         <input type="checkbox" checked={details.is_active} onChange={(event) => onChange({ ...details, is_active: event.target.checked })} className="mt-0.5 size-4 accent-ink" />
         <span>
           <span className="block font-medium">Active</span>
-          <span className="text-[0.8125rem] text-ink-3">A paused workflow can't be run.</span>
+          <span className="text-[0.8125rem] text-ink-3">A paused workflow does not start, not even by itself.</span>
         </span>
       </label>
     </fieldset>

@@ -17,9 +17,9 @@ const BLANK: WorkflowDraft = {
   id: null,
   name: 'New workflow',
   description: null,
-  trigger_type: 'manual',
+  trigger_type: 'lead_created',
   is_active: true,
-  nodes: [{ id: 'trigger', type: 'trigger', position: { x: 0, y: 160 }, data: { label: 'Start', config: { required_fields: ['lead_id'] } } }],
+  nodes: [{ id: 'trigger', type: 'trigger', position: { x: 0, y: 0 }, data: { label: 'Start', config: { required_fields: ['lead_id'] } } }],
   edges: [],
   last_run: null,
 }

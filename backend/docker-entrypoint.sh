@@ -43,10 +43,8 @@ if [ "${RUN_MIGRATIONS}" = "true" ]; then
     done
 
     if [ "${SEED_WORKSPACES}" = "true" ]; then
-        if [ -z "${SEED_USER_PASSWORD:-}" ]; then
-            log "WARNING: SEED_USER_PASSWORD is not set, so new seeded accounts use the default password."
-        fi
-        php artisan nexusflow:seed-if-empty
+        # The API works without seeded workspaces: companies can still register.
+        php artisan nexusflow:seed-if-empty || log "WARNING: the workspaces were not seeded, see the message above."
     fi
 fi
 

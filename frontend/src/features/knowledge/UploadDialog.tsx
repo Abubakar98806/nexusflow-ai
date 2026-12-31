@@ -9,14 +9,16 @@ import { InlineError } from '../../components/ui/States'
 import { api, ApiError } from '../../lib/api'
 import { chunkDocument, splitPassage } from '../../lib/chunker'
 import { cn } from '../../lib/cn'
-import { plural } from '../../lib/format'
+import { humanize, plural } from '../../lib/format'
 import type { KnowledgeDocument } from '../../lib/types'
 import { useAccount } from '../../state/session-context'
 import { useToast } from '../../state/toast-context'
 
-const MAX_FILE_BYTES = 1024 * 1024
+const MAX_FILE_BYTES = 8 * 1024 * 1024
 const MAX_CONTENT = 400_000
-const FILE_NAME = /\.(txt|md|markdown)$/i
+const FILE_NAME = /\.(txt|md|markdown|pdf|docx)$/i
+/** Read by the API, so there is no preview before they are added. */
+const READ_BY_SERVER = /\.(pdf|docx)$/i
 
 interface UploadDialogProps {
   categories: string[]
@@ -62,22 +64,23 @@ export function UploadDialog({ categories, onClose, onAdded }: UploadDialogProps
     }
     setFile(null)
     if (!FILE_NAME.test(chosen.name)) {
-      setFileProblem('Choose a .txt or .md file. For other formats, paste the text instead.')
+      setFileProblem('Choose a PDF, Word, text or markdown file. For other formats, paste the text instead.')
       return
     }
     if (chosen.size > MAX_FILE_BYTES) {
-      setFileProblem('This file is larger than 1 MB. Split it into smaller documents.')
+      setFileProblem('This file is larger than 8 MB. Split it into smaller documents.')
       return
     }
 
-    const read = await chosen.text()
-    if (!read.trim()) {
+    const isReadLater = READ_BY_SERVER.test(chosen.name)
+    const read = isReadLater ? '' : await chosen.text()
+    if (!isReadLater && !read.trim()) {
       setFileProblem('This file has no text in it.')
       return
     }
     setFileProblem(undefined)
     setFile({ file: chosen, text: read })
-    setTitle((current) => current || chosen.name.replace(FILE_NAME, '').replace(/[-_]+/g, ' '))
+    setTitle((current) => current || humanize(chosen.name.replace(FILE_NAME, '').replace(/[-_]+/g, ' ')))
   }
 
   const submit = (event: FormEvent) => {
@@ -136,7 +139,7 @@ export function UploadDialog({ categories, onClose, onAdded }: UploadDialogProps
                   isDragging ? 'border-accent bg-accent-soft' : 'border-line-2 hover:bg-plane',
                 )}
               >
-                <input type="file" accept=".txt,.md,.markdown" className="sr-only" onChange={(event) => void take(event.target.files?.[0])} />
+                <input type="file" accept=".pdf,.docx,.txt,.md,.markdown" className="sr-only" onChange={(event) => void take(event.target.files?.[0])} />
                 {file ? (
                   <span className="flex items-center gap-2 font-medium">
                     <FileText className="size-4 text-ink-3" aria-hidden /> {file.file.name}
@@ -145,7 +148,7 @@ export function UploadDialog({ categories, onClose, onAdded }: UploadDialogProps
                   <span>
                     <Upload className="mx-auto mb-2 size-5 text-ink-3" aria-hidden />
                     <span className="font-medium">Drop a file here or choose one</span>
-                    <span className="mt-0.5 block text-ink-3">Text or markdown, up to 1 MB</span>
+                    <span className="mt-0.5 block text-ink-3">PDF, Word, text or markdown, up to 8 MB</span>
                   </span>
                 )}
               </label>
@@ -184,7 +187,11 @@ export function UploadDialog({ categories, onClose, onAdded }: UploadDialogProps
         <section aria-label="Preview" className="flex min-h-48 flex-col rounded-lg bg-plane p-4 md:max-h-[27rem]">
           <h3 className="text-sm font-semibold">{passages.length > 0 ? `Splits into ${plural(passages.length, 'passage')}` : 'Preview'}</h3>
           {passages.length === 0 ? (
-            <p className="mt-1 text-sm text-ink-3">You'll see here how the document is split before you add it.</p>
+            <p className="mt-1 text-sm text-ink-3">
+              {source === 'file' && file
+                ? 'The text of this file is read when you add it. You can check every passage afterwards.'
+                : "You'll see here how the document is split before you add it."}
+            </p>
           ) : (
             <ol className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto">
               {passages.slice(0, 30).map((passage, index) => {

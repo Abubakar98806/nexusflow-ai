@@ -10,12 +10,13 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 /**
  * A node graph in React Flow's format (nodes_json, edges_json).
  */
 #[Fillable([
-    'workspace_id', 'created_by', 'name', 'description', 'trigger_type', 'is_active',
+    'workspace_id', 'created_by', 'name', 'description', 'trigger_type', 'webhook_token', 'is_active',
     'nodes_json', 'edges_json', 'runs_count', 'last_run_at',
 ])]
 class Workflow extends Model
@@ -36,6 +37,14 @@ class Workflow extends Model
             'runs_count' => 'integer',
             'last_run_at' => 'datetime',
         ];
+    }
+
+    /**
+     * The secret part of a webhook address.
+     */
+    public static function newWebhookToken(): string
+    {
+        return Str::random(40);
     }
 
     /**

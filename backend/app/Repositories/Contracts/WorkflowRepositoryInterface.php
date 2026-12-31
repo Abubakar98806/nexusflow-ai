@@ -2,7 +2,9 @@
 
 namespace App\Repositories\Contracts;
 
+use App\Enums\TriggerType;
 use App\Models\Workflow;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 /**
@@ -18,6 +20,19 @@ interface WorkflowRepositoryInterface
     public function paginate(int $perPage): LengthAwarePaginator;
 
     public function loadLastRun(Workflow $workflow): Workflow;
+
+    /**
+     * Oldest first.
+     *
+     * @return Collection<int, Workflow>
+     */
+    public function activeWithTrigger(TriggerType $trigger): Collection;
+
+    /**
+     * With its workspace. Looks in every workspace, because the caller of a
+     * webhook belongs to none.
+     */
+    public function findByWebhookToken(string $token): ?Workflow;
 
     /**
      * Returned with every column, including those filled in by the database.

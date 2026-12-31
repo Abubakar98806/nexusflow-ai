@@ -15,7 +15,7 @@ const PLANS = [
     name: 'Starter',
     price: '$49',
     audience: 'For a first team putting its policies to work.',
-    features: ['Copilot with cited answers', 'Knowledge base for text and markdown', 'Visual workflow builder', 'Lead scoring'],
+    features: ['Copilot with cited answers', 'Knowledge base for PDF, Word and text', 'Visual workflow builder', 'Lead scoring'],
   },
   {
     name: 'Pro',

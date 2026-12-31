@@ -4,11 +4,13 @@ namespace App\Services\Ai;
 
 use App\Enums\ConversationStatus;
 use App\Enums\MessageRole;
+use App\Enums\TriggerType;
 use App\Models\AiConversation;
 use App\Models\AiMessage;
 use App\Models\User;
 use App\Repositories\Contracts\AiConversationRepositoryInterface;
 use App\Repositories\Contracts\AiMessageRepositoryInterface;
+use App\Services\Workflows\AutomationService;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -24,6 +26,7 @@ class ConversationService
         private AiConversationRepositoryInterface $conversations,
         private AiMessageRepositoryInterface $messages,
         private AnswerEngine $engine,
+        private AutomationService $automation,
     ) {}
 
     /**
@@ -45,15 +48,17 @@ class ConversationService
 
     /**
      * Answers a question and records both sides of the exchange. Without a
-     * conversation id a new conversation is started. Returns the answer.
+     * conversation id a new conversation is started. Workflows waiting for a
+     * handover start when the question goes to a person. Returns the answer.
      */
     public function ask(User $user, string $question, ?int $conversationId = null): AiMessage
     {
         $conversation = $conversationId ? $this->conversations->findFor($user, $conversationId) : null;
+        $wasEscalated = $conversation?->status === ConversationStatus::Escalated;
         $askedAt = now();
         $answer = $this->engine->answer($question, $conversation ? $this->history($conversation) : []);
 
-        return DB::transaction(function () use ($user, $question, $conversation, $askedAt, $answer): AiMessage {
+        $message = DB::transaction(function () use ($user, $question, $conversation, $askedAt, $answer): AiMessage {
             $conversation = $this->recordOutcome($user, $question, $conversation, $answer);
 
             $this->messages->create($conversation, [
@@ -75,6 +80,16 @@ class ConversationService
                 'created_at' => now()->max($askedAt->copy()->addMicrosecond()),
             ]);
         });
+
+        if (! $answer->grounded && ! $wasEscalated) {
+            $this->automation->raise(TriggerType::ConversationEscalated, [
+                'conversation_id' => $message->conversation_id,
+                'question' => $question,
+                'asked_by' => $user->name,
+            ]);
+        }
+
+        return $message;
     }
 
     /**

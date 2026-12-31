@@ -2,6 +2,7 @@
 
 namespace App\Http\Resources;
 
+use App\Enums\UserRole;
 use App\Models\Workflow;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
@@ -24,6 +25,8 @@ class WorkflowResource extends JsonResource
             'name' => $this->name,
             'description' => $this->description,
             'trigger_type' => $this->trigger_type->value,
+            // Whoever knows the token can start the workflow, so only its editors see it.
+            'webhook_token' => $this->when($request->user()->hasRole(UserRole::Admin, UserRole::SuperAdmin), $this->webhook_token),
             'is_active' => $this->is_active,
             'nodes' => $this->nodes_json,
             'edges' => $this->edges_json,

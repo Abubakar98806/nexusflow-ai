@@ -12,6 +12,7 @@ import type { AnalyticsOverview } from '../../lib/types'
 import { useAccount } from '../../state/session-context'
 import { Page, PageHeader } from '../app/PageHeader'
 import { LEAD_INTENTS, LEAD_SENTIMENTS, LEAD_STATUSES } from '../leads/lead-labels'
+import { changeSince } from './change'
 import { byOutcome, OUTCOME_SERIES, useAnalytics } from './useAnalytics'
 
 const PERIODS = [
@@ -25,6 +26,7 @@ export default function AnalyticsPage() {
   const [days, setDays] = useState(30)
   const [view, setView] = useState<'charts' | 'table'>('charts')
   const { data, isPending, isError, error, refetch, isPlaceholderData } = useAnalytics(days)
+  const compared = { since: `the ${data?.period.days} days before` }
 
   return (
     <Page>
@@ -47,10 +49,30 @@ export default function AnalyticsPage() {
         <div className={cn('space-y-5 transition-opacity', isPlaceholderData && 'opacity-60')}>
           <StatRow
             stats={[
-              { label: 'Resolved by AI', value: formatPercent(data.ai.deflection_rate), detail: `${formatNumber(data.ai.escalated)} escalated to a person` },
-              { label: 'Answers', value: formatNumber(data.ai.answers), detail: `${formatScore(data.ai.avg_confidence_score)} average match with sources` },
-              { label: 'Average response', value: formatMs(data.ai.avg_response_latency_ms), detail: 'From question to answer' },
-              { label: 'Workflow success', value: formatPercent(data.workflows.success_rate), detail: `${formatNumber(data.workflows.failed)} of ${formatNumber(data.workflows.executions)} runs failed` },
+              {
+                label: 'Resolved by AI',
+                value: formatPercent(data.ai.deflection_rate),
+                detail: `${formatNumber(data.ai.escalated)} escalated to a person`,
+                change: changeSince(data.ai.deflection_rate, data.previous.ai.deflection_rate, { ...compared, isRate: true }),
+              },
+              {
+                label: 'Answers',
+                value: formatNumber(data.ai.answers),
+                detail: `${formatScore(data.ai.avg_confidence_score)} average match with sources`,
+                change: changeSince(data.ai.answers, data.previous.ai.answers, compared),
+              },
+              {
+                label: 'Average response',
+                value: formatMs(data.ai.avg_response_latency_ms),
+                detail: 'From question to answer',
+                change: changeSince(data.ai.avg_response_latency_ms || null, data.previous.ai.avg_response_latency_ms || null, { ...compared, isLowerBetter: true }),
+              },
+              {
+                label: 'Workflow success',
+                value: formatPercent(data.workflows.success_rate),
+                detail: `${formatNumber(data.workflows.failed)} of ${formatNumber(data.workflows.executions)} runs failed`,
+                change: changeSince(data.workflows.success_rate, data.previous.workflows.success_rate, { ...compared, isRate: true }),
+              },
             ]}
           />
           {view === 'charts' ? <Charts data={data} /> : <DailyTable data={data} />}

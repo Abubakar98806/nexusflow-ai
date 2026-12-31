@@ -1,8 +1,9 @@
+import { Fragment } from 'react'
 import { cn } from '../lib/cn'
-import { findQuote, parsePassage } from '../lib/passage'
+import { findQuotes, parsePassage } from '../lib/passage'
 
-/** A stored passage with its section path, and the quoted statement highlighted. */
-export function PassageText({ text, quote }: { text: string; quote?: string }) {
+/** A stored passage with its section path, and the quoted statements highlighted. */
+export function PassageText({ text, quotes = [] }: { text: string; quotes?: string[] }) {
   const { heading, blocks } = parsePassage(text)
 
   return (
@@ -13,7 +14,7 @@ export function PassageText({ text, quote }: { text: string; quote?: string }) {
           case 'text':
             return (
               <p key={position} className="whitespace-pre-line">
-                <Quoted text={block.text} quote={quote} />
+                <Quoted text={block.text} quotes={quotes} />
               </p>
             )
           case 'code':
@@ -28,7 +29,7 @@ export function PassageText({ text, quote }: { text: string; quote?: string }) {
               <List key={position} className={cn('space-y-1 pl-5 marker:text-ink-3', List === 'ul' ? 'list-disc' : 'list-decimal')}>
                 {block.items.map((item, index) => (
                   <li key={index} value={item.number ?? undefined}>
-                    <Quoted text={item.text} quote={quote} />
+                    <Quoted text={item.text} quotes={quotes} />
                   </li>
                 ))}
               </List>
@@ -51,7 +52,7 @@ export function PassageText({ text, quote }: { text: string; quote?: string }) {
                   )}
                   <tbody>
                     {block.rows.map(({ cells, statement }, row) => {
-                      const isQuoted = Boolean(quote && statement && findQuote(statement, quote))
+                      const isQuoted = statement !== null && findQuotes(statement, quotes).length > 0
                       return (
                         <tr key={row} className={cn('border-t border-line', isQuoted && 'bg-mark')}>
                           {cells.map((cell, index) => (
@@ -72,17 +73,18 @@ export function PassageText({ text, quote }: { text: string; quote?: string }) {
   )
 }
 
-function Quoted({ text, quote }: { text: string; quote?: string }) {
-  const range = quote ? findQuote(text, quote) : null
-  if (!range) {
-    return text
-  }
+function Quoted({ text, quotes }: { text: string; quotes: string[] }) {
+  const ranges = findQuotes(text, quotes)
 
   return (
     <>
-      {text.slice(0, range[0])}
-      <mark className="evidence bg-transparent text-ink">{text.slice(...range)}</mark>
-      {text.slice(range[1])}
+      {ranges.map(([start, end], index) => (
+        <Fragment key={start}>
+          {text.slice(ranges[index - 1]?.[1] ?? 0, start)}
+          <mark className="evidence bg-transparent text-ink">{text.slice(start, end)}</mark>
+        </Fragment>
+      ))}
+      {text.slice(ranges.at(-1)?.[1] ?? 0)}
     </>
   )
 }

@@ -20,6 +20,7 @@ class ListLeadsRequest extends FormRequest
         return [
             'search' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', Rule::enum(LeadStatus::class)],
+            'open' => ['nullable', 'boolean'],
             'sentiment' => ['nullable', Rule::enum(LeadSentiment::class)],
             'intent' => ['nullable', Rule::enum(LeadIntent::class)],
             'assigned_agent_id' => ['nullable', 'integer'],

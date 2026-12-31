@@ -6,15 +6,17 @@ import { cn } from '../../lib/cn'
 import { formatDate, formatNumber, formatScore, plural } from '../../lib/format'
 import type { Citation } from '../../lib/types'
 import { useDocument } from '../knowledge/useDocument'
+import { statementsCiting } from './statements'
 
 interface DocumentInspectorProps {
+  answer: string
   citations: Citation[]
   index: number
   onSelect: (index: number) => void
 }
 
 /** The passage behind a citation, the document it belongs to, and the answer's other sources. */
-export function DocumentInspector({ citations, index, onSelect }: DocumentInspectorProps) {
+export function DocumentInspector({ answer, citations, index, onSelect }: DocumentInspectorProps) {
   const citation = citations[index]
   const { data, error } = useDocument(citation.document_id)
   const isDeleted = error instanceof ApiError && error.status === 404
@@ -43,7 +45,7 @@ export function DocumentInspector({ citations, index, onSelect }: DocumentInspec
         </div>
         <div className="mt-2 rounded-lg border border-line p-4">
           {passage ? (
-            <PassageText text={passage.content} quote={citation.snippet} />
+            <PassageText text={passage.content} quotes={[citation.snippet, ...statementsCiting(answer, index)]} />
           ) : (
             <p className="leading-loose break-words">
               <mark className="evidence bg-transparent text-ink">{citation.snippet}</mark>

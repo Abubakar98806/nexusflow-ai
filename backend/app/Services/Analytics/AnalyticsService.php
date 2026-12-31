@@ -26,7 +26,7 @@ class AnalyticsService
 
         return [
             'period' => ['days' => $days, 'from' => $since->toDateString(), 'to' => now()->toDateString()],
-            ...$this->workspaceMetrics->collect($since),
+            ...$this->workspaceMetrics->collect($since, $days),
             'platform' => $viewer->isSuperAdmin() ? $this->platformMetrics->collect($since) : null,
         ];
     }

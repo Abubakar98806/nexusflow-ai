@@ -46,6 +46,12 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('ai', fn (Request $request): Limit => Limit::perMinute(30)
             ->by('ai:'.$request->user()?->getAuthIdentifier()));
 
+        // One busy sender must not use up the allowance of the others.
+        RateLimiter::for('hooks', fn (Request $request): array => [
+            Limit::perMinute(60)->by('hook:'.$request->route('token')),
+            Limit::perMinute(120)->by('ip:'.$request->ip()),
+        ]);
+
         // Per account as well as per address, so rotating IPs does not help a password guesser.
         RateLimiter::for('login', function (Request $request): array {
             $email = $request->input('email');

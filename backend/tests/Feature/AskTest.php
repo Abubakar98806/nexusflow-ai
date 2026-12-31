@@ -73,6 +73,19 @@ class AskTest extends TestCase
             ->assertJsonPath('citations', []);
     }
 
+    public function test_a_question_is_found_among_other_sentences(): void
+    {
+        $this->postJson('/api/ai/ask', ['question' => 'Hello, my sister bought a green lamp for our new kitchen in Oslo last week. How quickly are approved refunds paid?'])
+            ->assertOk()
+            ->assertJsonPath('grounded', true)
+            ->assertJsonPath('citations.0.snippet', 'Approved refunds are paid within 5 business days to the original card.');
+
+        // On its own, the question says too little to look for an answer.
+        $this->postJson('/api/ai/ask', ['question' => 'My sister bought a green lamp for our new kitchen in Oslo last week. When is it paid?'])
+            ->assertOk()
+            ->assertJsonPath('grounded', false);
+    }
+
     public function test_a_conversation_keeps_its_messages_in_order_and_belongs_to_one_person(): void
     {
         $id = $this->postJson('/api/ai/ask', ['question' => 'How quickly are approved refunds paid?'])->json('conversation_id');

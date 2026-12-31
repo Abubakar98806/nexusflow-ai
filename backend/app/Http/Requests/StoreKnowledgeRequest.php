@@ -2,15 +2,19 @@
 
 namespace App\Http\Requests;
 
+use App\Services\Knowledge\TextExtractor;
+use App\Services\Knowledge\UnreadableDocumentException;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Validator;
 
 /**
- * Accepts the text itself (content) or an uploaded .txt / .md file.
+ * Accepts the text itself (content) or an uploaded text, markdown, PDF or Word file.
  */
 class StoreKnowledgeRequest extends FormRequest
 {
+    private string $text = '';
+
     /**
      * @return array<string, mixed>
      */
@@ -23,7 +27,7 @@ class StoreKnowledgeRequest extends FormRequest
             'file' => [
                 'required_without:content',
                 'file',
-                'extensions:txt,md,markdown',
+                'extensions:'.implode(',', TextExtractor::EXTENSIONS),
                 'max:'.config('nexusflow.knowledge.max_upload_kilobytes'),
             ],
         ];
@@ -32,17 +36,27 @@ class StoreKnowledgeRequest extends FormRequest
     /**
      * @return list<callable(Validator): void>
      */
-    public function after(): array
+    public function after(TextExtractor $extractor): array
     {
         return [
-            function (Validator $validator): void {
+            function (Validator $validator) use ($extractor): void {
                 if ($validator->errors()->isNotEmpty()) {
                     return;
                 }
 
-                $field = $this->hasFile('file') ? 'file' : 'content';
-                $text = $this->text();
+                $file = $this->file('file');
+                $field = $file instanceof UploadedFile ? 'file' : 'content';
                 $limit = (int) config('nexusflow.knowledge.max_content_characters');
+
+                try {
+                    $text = $file instanceof UploadedFile
+                        ? $extractor->extract($file->getRealPath(), $file->getClientOriginalExtension())
+                        : TextExtractor::withoutByteOrderMark((string) $this->input('content'));
+                } catch (UnreadableDocumentException $exception) {
+                    $validator->errors()->add($field, $exception->getMessage());
+
+                    return;
+                }
 
                 if (! mb_check_encoding($text, 'UTF-8') || str_contains($text, "\0")) {
                     $validator->errors()->add($field, 'The document must be plain UTF-8 text.');
@@ -51,16 +65,17 @@ class StoreKnowledgeRequest extends FormRequest
                 } elseif (mb_strlen($text) > $limit) {
                     $validator->errors()->add($field, "The document must not be longer than {$limit} characters.");
                 }
+
+                $this->text = $text;
             },
         ];
     }
 
+    /**
+     * The text of the document, available once the request is validated.
+     */
     public function text(): string
     {
-        $file = $this->file('file');
-        $text = $file instanceof UploadedFile ? $file->getContent() : (string) $this->input('content');
-
-        // Some editors save a byte order mark, which would hide the first heading.
-        return str_starts_with($text, "\u{FEFF}") ? substr($text, 3) : $text;
+        return $this->text;
     }
 }

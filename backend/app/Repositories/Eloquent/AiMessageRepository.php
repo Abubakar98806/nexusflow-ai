@@ -30,9 +30,10 @@ class AiMessageRepository implements AiMessageRepositoryInterface
             ->setRelation('conversation', $conversation);
     }
 
-    public function answerTotalsSince(CarbonInterface $since): object
+    public function answerTotalsBetween(CarbonInterface $from, CarbonInterface $until): object
     {
-        return $this->answersSince($since)
+        return $this->answersSince($from)
+            ->where('created_at', '<', $until)
             ->toBase()
             ->selectRaw('count(*) as total, avg(latency_ms) as latency, avg(confidence_score) as confidence')
             ->selectRaw('sum(prompt_tokens) as prompt_tokens, sum(completion_tokens) as completion_tokens')

@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { useState, type FormEvent } from 'react'
 import { Button } from '../../components/ui/Button'
 import { Dialog } from '../../components/ui/Dialog'
@@ -12,6 +12,7 @@ import { useAccount } from '../../state/session-context'
 import { useToast } from '../../state/toast-context'
 import { LEAD_STATUSES } from './lead-labels'
 import { Sentiment } from './LeadParts'
+import { useLeadChanges } from './useLeadChanges'
 import { useTeam } from './useTeam'
 
 const toForm = (lead: Lead) => ({
@@ -22,11 +23,19 @@ const toForm = (lead: Lead) => ({
 })
 
 export function LeadDrawer({ lead, onClose, onSaved }: { lead: Lead; onClose: () => void; onSaved: (lead: Lead) => void }) {
-  const { auth, scope, can, hasWorkspace } = useAccount()
+  const { auth, can, hasWorkspace } = useAccount()
   const toast = useToast()
-  const queryClient = useQueryClient()
+  const refresh = useLeadChanges()
   const team = useTeam()
   const [form, setForm] = useState(() => toForm(lead))
+  const [shown, setShown] = useState(lead)
+  // A workflow may have changed the lead meanwhile. Fields nobody touched follow it.
+  if (shown !== lead) {
+    const before = toForm(shown)
+    const after = toForm(lead)
+    setShown(lead)
+    setForm(Object.fromEntries(Object.entries(form).map(([key, value]) => [key, value === before[key as keyof typeof before] ? after[key as keyof typeof after] : value])) as typeof form)
+  }
   const canEdit = can.updateLeads && hasWorkspace
   const initial = toForm(lead)
   // Viewers don't get the team list, so whoever has the lead now is always offered.
@@ -51,8 +60,7 @@ export function LeadDrawer({ lead, onClose, onSaved }: { lead: Lead; onClose: ()
         title: 'Lead saved',
         detail: updated.score === lead.score ? undefined : `The score changed from ${lead.score} to ${updated.score}.`,
       })
-      void queryClient.invalidateQueries({ queryKey: [scope, 'leads'] })
-      void queryClient.invalidateQueries({ queryKey: [scope, 'analytics'] })
+      refresh()
     },
   })
   const errors = save.error instanceof ApiError && save.error.status === 422 ? save.error : null

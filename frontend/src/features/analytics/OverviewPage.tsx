@@ -12,11 +12,14 @@ import { useAccount } from '../../state/session-context'
 import { Page, PageHeader } from '../app/PageHeader'
 import { HOT_SCORE } from '../leads/lead-labels'
 import { ScoreMeter } from '../leads/LeadParts'
+import { TRIGGERS } from '../workflows/node-catalog'
 import { useWorkflows } from '../workflows/useWorkflows'
+import { changeSince } from './change'
 import { PlatformSection } from './PlatformSection'
 import { byOutcome, OUTCOME_SERIES, useAnalytics } from './useAnalytics'
 
 const DAYS = 30
+const COMPARED = { since: `the ${DAYS} days before` }
 
 export default function OverviewPage() {
   const { auth, scope, session } = useAccount()
@@ -24,7 +27,7 @@ export default function OverviewPage() {
   const workflows = useWorkflows()
   const hotLeads = useQuery({
     queryKey: [scope, 'leads', 'hot'],
-    queryFn: () => api.leads(auth, { min_score: HOT_SCORE, sort: 'score', direction: 'desc', per_page: 6 }),
+    queryFn: () => api.leads(auth, { min_score: HOT_SCORE, open: 1, sort: 'score', direction: 'desc', per_page: 6 }),
     placeholderData: keepPreviousData,
   })
   const isPlatformOwner = session.user.role === 'super_admin'
@@ -51,13 +54,20 @@ export default function OverviewPage() {
               label: 'Resolved by AI',
               value: formatPercent(data.ai.deflection_rate),
               detail: `${formatNumber(data.ai.resolved_by_ai)} of ${plural(data.ai.conversations, 'conversation')}`,
+              change: changeSince(data.ai.deflection_rate, data.previous.ai.deflection_rate, { ...COMPARED, isRate: true }),
             },
-            { label: 'Open pipeline', value: formatCompactMoney(data.leads.open_pipeline), detail: `${plural(data.leads.total, 'lead')} in total` },
-            { label: 'Hot leads', value: formatNumber(data.leads.hot), detail: `Score of ${HOT_SCORE} or higher` },
+            { label: 'Open pipeline', value: formatCompactMoney(data.leads.open_pipeline), detail: `${formatNumber(data.leads.hot)} hot of ${plural(data.leads.total, 'lead')}` },
+            {
+              label: 'New leads',
+              value: formatNumber(data.leads.added),
+              detail: `Average score ${data.leads.avg_score}`,
+              change: changeSince(data.leads.added, data.previous.leads.added, COMPARED),
+            },
             {
               label: 'Workflow runs',
               value: formatNumber(data.workflows.executions),
               detail: data.workflows.executions > 0 ? `${formatPercent(data.workflows.success_rate)} completed` : 'None in this period',
+              change: changeSince(data.workflows.executions, data.previous.workflows.executions, COMPARED),
             },
           ]}
         />
@@ -155,7 +165,7 @@ function WorkflowTable({ workflows }: { workflows: Workflow[] }) {
                 </Link>
                 {!workflow.is_active && <span className="ml-2 text-[0.8125rem] text-ink-3">Paused</span>}
               </td>
-              <td className="px-3 py-3 text-ink-2">{humanize(workflow.trigger_type)}</td>
+              <td className="px-3 py-3 text-ink-2">{TRIGGERS[workflow.trigger_type]}</td>
               <td className="px-3 py-3 text-right tabular-nums">{formatNumber(workflow.runs_count)}</td>
               <td className="px-3 py-3">
                 {workflow.last_run === null ? (

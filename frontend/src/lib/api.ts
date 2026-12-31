@@ -11,6 +11,7 @@ import type {
   LeadFilters,
   LeadPatch,
   MeResponse,
+  NewLead,
   Paginated,
   RegisterPayload,
   Role,
@@ -136,12 +137,15 @@ export const api = {
   createWorkflow: (auth: ApiAuth, data: WorkflowPayload) => unwrap(request<{ data: Workflow }>({ method: 'POST', url: '/workflows', data }, auth)),
   updateWorkflow: (auth: ApiAuth, id: number, data: Partial<WorkflowPayload>) =>
     unwrap(request<{ data: Workflow }>({ method: 'PUT', url: `/workflows/${id}`, data }, auth)),
+  renewWebhook: (auth: ApiAuth, id: number) => unwrap(request<{ data: Workflow }>({ method: 'POST', url: `/workflows/${id}/webhook` }, auth)),
+  workflowRuns: (auth: ApiAuth, id: number) => request<Paginated<WorkflowRun>>({ url: `/workflows/${id}/runs` }, auth),
   executeWorkflow: (auth: ApiAuth, id: number, payload: Record<string, unknown>) =>
     unwrap(request<{ data: WorkflowRun }>({ method: 'POST', url: `/workflows/${id}/execute`, data: { payload } }, auth)),
 
   team: (auth: ApiAuth) => unwrap(request<{ data: TeamMember[] }>({ url: '/team' }, auth)),
 
   leads: (auth: ApiAuth, filters: LeadFilters) => request<Paginated<Lead>>({ url: '/leads', params: clean(filters) }, auth),
+  addLead: (auth: ApiAuth, data: NewLead) => unwrap(request<{ data: Lead }>({ method: 'POST', url: '/leads', data }, auth)),
   updateLead: (auth: ApiAuth, id: number, data: LeadPatch) => unwrap(request<{ data: Lead }>({ method: 'PATCH', url: `/leads/${id}`, data }, auth)),
 
   analytics: (auth: ApiAuth, days: number) => request<AnalyticsOverview>({ url: '/analytics/overview', params: { days } }, auth),

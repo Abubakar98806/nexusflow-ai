@@ -15,11 +15,14 @@ return [
     | Seeded accounts
     |--------------------------------------------------------------------------
     |
-    | Password given to the accounts created by the database seeder. Set your
-    | own value before the first deploy of a publicly reachable instance.
+    | Passwords given to the accounts created by the database seeder: one for
+    | the platform owner, who reaches every workspace, and one for the members
+    | of the workspaces. In production the seeder refuses to run until both are
+    | set to values of their own.
     |
     */
 
+    'seed_owner_password' => env('SEED_OWNER_PASSWORD') ?: (env('SEED_USER_PASSWORD') ?: 'password'),
     'seed_user_password' => env('SEED_USER_PASSWORD') ?: 'password',
 
     /*
@@ -66,7 +69,7 @@ return [
     'knowledge' => [
         'chunk_characters' => 900,
         'max_content_characters' => 400_000,
-        'max_upload_kilobytes' => 1024,
+        'max_upload_kilobytes' => 8192,
         'top_chunks' => 4,
 
         // Equivalent wording, so a question does not have to use the document's own terms.

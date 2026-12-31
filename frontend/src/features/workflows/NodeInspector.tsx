@@ -55,7 +55,17 @@ export function NodeInspector({ node, placeholders, problems, readOnly, onChange
           {!text('operator').endsWith('_empty') && (
             <TextField label="Compare with" value={text('value')} onChange={(event) => set({ value: typed(event.target.value) })} error={problems.value} />
           )}
-          <p className="text-[0.8125rem] text-ink-3">The upper connector is the yes path, the lower one is the no path.</p>
+          <p className="text-[0.8125rem] text-ink-3">The left connector is the yes path, the right one is the no path.</p>
+        </>
+      )}
+
+      {kind === 'create_lead' && (
+        <>
+          {template('name', 'Name')}
+          {template('email', 'Email', { hint: 'Someone who writes again keeps their lead and gets a new score.' })}
+          {template('company', 'Company')}
+          {template('job_title', 'Job title (optional)')}
+          {template('message', 'Message', { rows: 2, hint: 'Sentiment, intent and score are read from this text.' })}
         </>
       )}
 

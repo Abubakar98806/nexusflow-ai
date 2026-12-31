@@ -1,6 +1,6 @@
 import { MarkerType, type Edge, type Node } from '@xyflow/react'
 import type { GraphNode, NodeConfig, NodeType, TraceStep, TriggerType, Workflow, WorkflowPayload } from '../../lib/types'
-import { LEAD_FIELDS, NODE_KINDS, OPERATORS } from './node-catalog'
+import { LEAD_FIELDS, NODE_KINDS, OPERATORS, TRIGGER_NOTES } from './node-catalog'
 
 export type StepNode = Node<{ kind: NodeType; label: string; config: NodeConfig }, 'step'>
 
@@ -11,7 +11,7 @@ export interface Details {
   is_active: boolean
 }
 
-export const EDGE_DEFAULTS = { markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 } }
+export const EDGE_DEFAULTS = { type: 'smoothstep', pathOptions: { borderRadius: 14 }, markerEnd: { type: MarkerType.ArrowClosed, width: 18, height: 18 } }
 
 export const BRANCH_LABEL: Record<string, string> = { true: 'Yes', false: 'No' }
 
@@ -95,13 +95,14 @@ export interface Placeholder {
 }
 
 /** Values a step can use: the trigger's data, the lead it names, and results of earlier steps. */
-export function placeholdersFor(id: string, nodes: StepNode[], edges: Edge[]): Placeholder[] {
+export function placeholdersFor(id: string, nodes: StepNode[], edges: Edge[], trigger: TriggerType): Placeholder[] {
   const earlier = upstream(id, edges)
-  const fields = requiredFields(nodes)
+  const fields = [...new Set([...TRIGGER_NOTES[trigger].fields, ...requiredFields(nodes)])]
+  const hasLead = fields.includes('lead_id') || nodes.some((node) => earlier.has(node.id) && node.data.kind === 'create_lead')
 
   return [
     ...fields.map((field) => ({ token: `{{trigger.${field}}}`, label: `Trigger: ${field}` })),
-    ...(fields.includes('lead_id') ? LEAD_FIELDS.map((field) => ({ token: `{{lead.${field}}}`, label: `Lead: ${field.replaceAll('_', ' ')}` })) : []),
+    ...(hasLead ? LEAD_FIELDS.map((field) => ({ token: `{{lead.${field}}}`, label: `Lead: ${field.replaceAll('_', ' ')}` })) : []),
     ...nodes
       .filter((node) => earlier.has(node.id))
       .flatMap((node) =>
@@ -128,12 +129,14 @@ export function summarize(kind: NodeType, config: NodeConfig): string {
       return `Question: ${readable(config.question) || 'not set'}`
     case 'ai_classify':
       return `Text: ${readable(config.text) || 'not set'}`
+    case 'create_lead':
+      return `From ${readable(config.email) || 'no address yet'}`
     case 'assign_lead':
       return config.agent_email ? `To ${readable(config.agent_email)}` : 'To the agent with fewest open leads'
     case 'update_lead':
       return [config.status && `Status: ${String(config.status)}`, config.note && 'Adds a note'].filter(Boolean).join(', ') || 'Nothing set'
     case 'notify_team':
-      return `To ${readable(config.recipients).replace('assigned agent', 'the assigned agent') || 'nobody yet'}`
+      return `To ${readable(config.recipients).replace('assigned_agent', 'the assigned agent') || 'nobody yet'}`
     case 'http_request':
       return `${String(config.method ?? 'POST')} ${readable(config.url).replace(/^https:\/\//, '') || 'no address yet'}`
   }

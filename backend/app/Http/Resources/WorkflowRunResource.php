@@ -20,6 +20,8 @@ class WorkflowRunResource extends JsonResource
             'id' => $this->id,
             'workflow_id' => $this->workflow_id,
             'status' => $this->status->value,
+            // Null for runs that started by themselves.
+            'started_by' => $this->whenLoaded('startedBy', fn (): ?string => $this->startedBy?->name),
             // An empty payload is still an object for the client.
             'trigger_payload' => (object) $this->trigger_payload_json,
             'execution_trace' => $this->execution_trace_json,

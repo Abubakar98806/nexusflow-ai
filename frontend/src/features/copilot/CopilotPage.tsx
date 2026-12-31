@@ -26,6 +26,9 @@ const MAX_QUESTION = 2000
 const STARTERS = [
   { title: /service level|\bsla\b|support guidelines/i, question: 'What are the first response times?' },
   { title: /refund/i, question: 'What can be refunded?' },
+  { title: /rate card/i, question: 'Which fees and discounts apply?' },
+  { title: /temperature/i, question: 'What happens when the temperature leaves the agreed range?' },
+  { title: /security/i, question: 'Which security certifications do you hold?' },
   { title: /onboarding/i, question: 'How long does onboarding take?' },
   { title: /getting started/i, question: 'How do I add documents?' },
 ]
@@ -83,7 +86,7 @@ function Copilot() {
       void queryClient.invalidateQueries({ queryKey: [scope, 'conversations', 'list'] })
 
       if (here.current === asked.place) {
-        setOpen(isWide && response.citations.length > 0 ? { messageId: response.message_id, index: 0 } : null)
+        setOpen(null)
         if (!asked.conversation_id) {
           void setParams({ conversation: String(response.conversation_id) }, { replace: true })
         }
@@ -130,8 +133,18 @@ function Copilot() {
     setHistoryOpen(false)
   }
 
-  const cited = open && exchanges.find(({ answer }) => answer.id === open.messageId)?.answer.citations
-  const inspector = open && cited && <DocumentInspector citations={cited} index={open.index} onSelect={(index) => setOpen({ ...open, index })} />
+  const latest = exchanges.at(-1)?.answer
+  // With room for it, the first source of the latest answer is open until someone picks another one.
+  const opened =
+    open && exchanges.some(({ answer }) => answer.id === open.messageId)
+      ? open
+      : isWide && latest && latest.citations.length > 0
+        ? { messageId: latest.id, index: 0 }
+        : null
+  const inspected = opened && exchanges.find(({ answer }) => answer.id === opened.messageId)?.answer
+  const inspector = opened && inspected && (
+    <DocumentInspector answer={inspected.content} citations={inspected.citations} index={opened.index} onSelect={(index) => setOpen({ ...opened, index })} />
+  )
   const starters = STARTERS.flatMap(({ title, question }) => {
     const source = documents.data?.data.find((document) => title.test(document.title))
     return source ? [{ question, source: source.title }] : []
@@ -225,7 +238,7 @@ function Copilot() {
                 <ExchangeView
                   key={exchange.answer.id}
                   exchange={exchange}
-                  openIndex={open?.messageId === exchange.answer.id ? open.index : null}
+                  openIndex={opened?.messageId === exchange.answer.id ? opened.index : null}
                   onCite={(index) => setOpen({ messageId: exchange.answer.id, index })}
                 />
               ))}

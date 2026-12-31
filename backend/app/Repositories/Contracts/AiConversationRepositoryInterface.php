@@ -43,14 +43,14 @@ interface AiConversationRepositoryInterface
     public function recordActivity(AiConversation $conversation, ConversationStatus $status): void;
 
     /**
-     * Conversations started since this moment.
+     * Conversations started from the first moment up to, but not including, the second.
      *
      * @return object{total: int|string, resolved: int|string|null}
      */
-    public function totalsSince(CarbonInterface $since): object;
+    public function totalsBetween(CarbonInterface $from, CarbonInterface $until): object;
 
     /**
-     * As totalsSince(), per day. Days without conversations are missing.
+     * As totalsBetween(), per day until now. Days without conversations are missing.
      *
      * @return Collection<string, object{day: string, total: int|string, resolved: int|string}>
      */

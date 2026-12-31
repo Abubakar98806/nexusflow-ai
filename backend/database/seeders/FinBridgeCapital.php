@@ -38,9 +38,12 @@ class FinBridgeCapital implements WorkspaceBlueprint
     public function documents(): array
     {
         return [
-            ['title' => 'Enterprise Client Support SLA', 'category' => 'SLA', 'file' => 'finbridge-sla.md'],
-            ['title' => 'Fee Refund and Dispute Policy', 'category' => 'Policy', 'file' => 'finbridge-refunds.md'],
-            ['title' => 'Client Onboarding and KYC SOP', 'category' => 'Onboarding', 'file' => 'finbridge-onboarding.md'],
+            ['title' => 'Enterprise Client Support SLA', 'category' => 'SLA', 'file' => 'finbridge-sla.md', 'author' => 'Victoria Langford'],
+            ['title' => 'Fee Refund and Dispute Policy', 'category' => 'Policy', 'file' => 'finbridge-refunds.md', 'author' => 'Victoria Langford'],
+            ['title' => 'Client Onboarding and KYC SOP', 'category' => 'Onboarding', 'file' => 'finbridge-onboarding.md', 'author' => 'Daniel Okafor'],
+            ['title' => 'Business Lending Rate Card', 'category' => 'Pricing', 'file' => 'finbridge-lending.md', 'author' => 'Daniel Okafor'],
+            ['title' => 'Corporate Card Programme', 'category' => 'Policy', 'file' => 'finbridge-cards.md', 'author' => 'Mei Chen'],
+            ['title' => 'Information Security Overview', 'category' => 'Security', 'file' => 'finbridge-security.md', 'author' => 'Victoria Langford'],
         ];
     }
 
@@ -68,18 +71,18 @@ class FinBridgeCapital implements WorkspaceBlueprint
             [
                 'name' => 'Compliance Inquiry Triage',
                 'description' => 'Answers client questions from approved policies and sends uncertain cases to the head of client services.',
-                'trigger_type' => TriggerType::ConversationEscalated,
+                'trigger_type' => TriggerType::Webhook,
                 'is_active' => true,
                 'nodes_json' => [
-                    self::node('trigger', 'trigger', 'Client question received', 0, 160, ['required_fields' => ['client', 'question']]),
-                    self::node('answer', 'ai_answer', 'Search approved policies', 260, 160, ['question' => '{{trigger.question}}']),
-                    self::node('is-certain', 'condition', 'Confidence is 60% or higher', 520, 160, ['field' => '{{nodes.answer.confidence_score}}', 'operator' => 'greater_or_equal', 'value' => 0.6]),
-                    self::node('notify-agents', 'notify_team', 'Send suggested reply', 780, 60, [
+                    self::node('trigger', 'trigger', 'Client question received', 0, 0, ['required_fields' => ['client', 'question']]),
+                    self::node('answer', 'ai_answer', 'Search approved policies', 0, 125, ['question' => '{{trigger.question}}']),
+                    self::node('is-certain', 'condition', 'Confidence is 60% or higher', 0, 250, ['field' => '{{nodes.answer.confidence_score}}', 'operator' => 'greater_or_equal', 'value' => 0.6]),
+                    self::node('notify-agents', 'notify_team', 'Send suggested reply', -145, 390, [
                         'recipients' => 'agents',
                         'subject' => 'Suggested reply for {{trigger.client}}',
                         'message' => "Question: {{trigger.question}}\n\n{{nodes.answer.answer}}",
                     ]),
-                    self::node('notify-admins', 'notify_team', 'Request manual review', 780, 280, [
+                    self::node('notify-admins', 'notify_team', 'Request manual review', 145, 390, [
                         'recipients' => 'admins',
                         'subject' => 'Manual review needed for {{trigger.client}}',
                         'message' => "Question: {{trigger.question}}\n\nConfidence: {{nodes.answer.confidence_score}}",
@@ -122,6 +125,11 @@ class FinBridgeCapital implements WorkspaceBlueprint
             'What service credit applies when uptime falls below 99.5%?',
             'How often is a high-risk client reviewed?',
             'Within how many days must a fee refund request arrive?',
+            'What is the origination fee for a loan?',
+            'How long does a lending decision take?',
+            'How can a lost card be blocked?',
+            'How often are backups taken?',
+            'Which security certifications do you hold?',
             'Can clients trade cryptocurrency futures?',
         ];
     }

@@ -6,6 +6,7 @@ use App\Services\Workflows\Nodes\AiAnswerNode;
 use App\Services\Workflows\Nodes\AiClassifyNode;
 use App\Services\Workflows\Nodes\AssignLeadNode;
 use App\Services\Workflows\Nodes\ConditionNode;
+use App\Services\Workflows\Nodes\CreateLeadNode;
 use App\Services\Workflows\Nodes\HttpRequestNode;
 use App\Services\Workflows\Nodes\NodeHandler;
 use App\Services\Workflows\Nodes\NotifyTeamNode;
@@ -28,6 +29,7 @@ class NodeRegistry
         'condition' => ConditionNode::class,
         'ai_answer' => AiAnswerNode::class,
         'ai_classify' => AiClassifyNode::class,
+        'create_lead' => CreateLeadNode::class,
         'update_lead' => UpdateLeadNode::class,
         'assign_lead' => AssignLeadNode::class,
         'notify_team' => NotifyTeamNode::class,

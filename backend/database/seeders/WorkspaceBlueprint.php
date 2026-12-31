@@ -18,7 +18,7 @@ interface WorkspaceBlueprint
     public function users(): array;
 
     /**
-     * @return list<array{title: string, category: string, file: string}>
+     * @return list<array{title: string, category: string, file: string, author: string}>
      */
     public function documents(): array;
 
@@ -33,7 +33,8 @@ interface WorkspaceBlueprint
     public function workflows(): array;
 
     /**
-     * Trigger payloads for past runs, per workflow name.
+     * What other systems sent to the workflows with a webhook, per workflow name.
+     * Runs of the other workflows follow from the leads and conversations.
      *
      * @return array<string, list<array<string, mixed>>>
      */

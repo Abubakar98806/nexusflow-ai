@@ -9,6 +9,7 @@ use App\Repositories\Contracts\LeadRepositoryInterface;
 use App\Repositories\Contracts\WorkflowRunRepositoryInterface;
 use Carbon\CarbonInterface;
 use Carbon\CarbonPeriod;
+use Illuminate\Support\Arr;
 
 /**
  * Metrics for the active workspace, or for all of them when a super admin has
@@ -27,26 +28,45 @@ class WorkspaceMetrics
     ) {}
 
     /**
+     * The given days up to and including today, next to the same number of days before.
+     *
      * @return array<string, mixed>
      */
-    public function collect(CarbonInterface $since): array
+    public function collect(CarbonInterface $since, int $days): array
     {
+        $tomorrow = now()->addDay()->startOfDay();
+
         return [
-            'ai' => $this->ai($since),
-            'workflows' => $this->workflows($since),
-            'leads' => $this->leads(),
+            'ai' => $this->ai($since, $tomorrow),
+            'workflows' => $this->workflows($since, $tomorrow),
+            'leads' => ['added' => $this->leads->countBetween($since, $tomorrow), ...$this->leads()],
             'knowledge' => $this->knowledge(),
             'daily' => $this->daily($since),
+            'previous' => $this->summary($since->copy()->subDays($days), $since),
+        ];
+    }
+
+    /**
+     * The figures worth comparing between two periods.
+     *
+     * @return array<string, mixed>
+     */
+    private function summary(CarbonInterface $from, CarbonInterface $until): array
+    {
+        return [
+            'ai' => Arr::only($this->ai($from, $until), ['conversations', 'deflection_rate', 'answers', 'avg_response_latency_ms']),
+            'workflows' => Arr::only($this->workflows($from, $until), ['executions', 'success_rate']),
+            'leads' => ['added' => $this->leads->countBetween($from, $until)],
         ];
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function ai(CarbonInterface $since): array
+    private function ai(CarbonInterface $from, CarbonInterface $until): array
     {
-        $conversations = $this->conversations->totalsSince($since);
-        $answers = $this->messages->answerTotalsSince($since);
+        $conversations = $this->conversations->totalsBetween($from, $until);
+        $answers = $this->messages->answerTotalsBetween($from, $until);
 
         $total = (int) $conversations->total;
         $resolved = (int) $conversations->resolved;
@@ -71,9 +91,9 @@ class WorkspaceMetrics
     /**
      * @return array<string, mixed>
      */
-    private function workflows(CarbonInterface $since): array
+    private function workflows(CarbonInterface $from, CarbonInterface $until): array
     {
-        $runs = $this->runs->totalsSince($since);
+        $runs = $this->runs->totalsBetween($from, $until);
         $completed = (int) $runs->completed;
         $failed = (int) $runs->failed;
 

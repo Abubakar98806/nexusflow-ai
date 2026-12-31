@@ -6,6 +6,7 @@ use App\Enums\LeadStatus;
 use App\Models\Lead;
 use App\Repositories\Contracts\LeadRepositoryInterface;
 use App\Support\TextSearch;
+use Carbon\CarbonInterface;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
@@ -16,6 +17,7 @@ class LeadRepository implements LeadRepositoryInterface
         return Lead::query()
             ->when($filters['search'] ?? null, fn ($query, string $search) => TextSearch::apply($query, ['name', 'email', 'company'], $search))
             ->when($filters['status'] ?? null, fn ($query, string $status) => $query->where('status', $status))
+            ->when(filter_var($filters['open'] ?? false, FILTER_VALIDATE_BOOLEAN), fn ($query) => $query->whereNotIn('status', [LeadStatus::Won, LeadStatus::Lost]))
             ->when($filters['sentiment'] ?? null, fn ($query, string $sentiment) => $query->where('sentiment', $sentiment))
             ->when($filters['intent'] ?? null, fn ($query, string $intent) => $query->where('intent', $intent))
             ->when($filters['assigned_agent_id'] ?? null, fn ($query, int|string $id) => $query->where('assigned_agent_id', $id))
@@ -29,6 +31,16 @@ class LeadRepository implements LeadRepositoryInterface
     public function find(int $id): ?Lead
     {
         return Lead::query()->find($id);
+    }
+
+    public function findByEmail(string $email): ?Lead
+    {
+        return Lead::query()->where('email', $email)->first();
+    }
+
+    public function save(Lead $lead): void
+    {
+        $lead->save();
     }
 
     public function loadAssignedAgent(Lead $lead): Lead
@@ -57,12 +69,20 @@ class LeadRepository implements LeadRepositoryInterface
         return Lead::query()
             ->toBase()
             ->selectRaw('count(*) as total, avg(score) as score')
-            ->selectRaw('sum(case when score >= ? then 1 else 0 end) as hot', [$hotScore])
+            ->selectRaw(
+                'sum(case when score >= ? and status not in (?, ?) then 1 else 0 end) as hot',
+                [$hotScore, LeadStatus::Won->value, LeadStatus::Lost->value],
+            )
             ->selectRaw(
                 'sum(case when status not in (?, ?) then deal_value_cents else 0 end) as pipeline',
                 [LeadStatus::Won->value, LeadStatus::Lost->value],
             )
             ->first();
+    }
+
+    public function countBetween(CarbonInterface $from, CarbonInterface $until): int
+    {
+        return Lead::query()->where('created_at', '>=', $from)->where('created_at', '<', $until)->count();
     }
 
     public function countsBy(string $column): Collection

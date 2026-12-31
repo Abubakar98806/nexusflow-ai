@@ -2,10 +2,12 @@
 
 namespace App\Services\Leads;
 
+use App\Enums\TriggerType;
 use App\Models\Lead;
 use App\Models\User;
 use App\Repositories\Contracts\LeadRepositoryInterface;
 use App\Services\Audit\AuditService;
+use App\Services\Workflows\AutomationService;
 use Illuminate\Pagination\LengthAwarePaginator;
 
 /**
@@ -17,8 +19,10 @@ class LeadService
 
     public function __construct(
         private LeadRepositoryInterface $leads,
+        private LeadIntake $intake,
         private LeadScorer $scorer,
         private AuditService $audit,
+        private AutomationService $automation,
     ) {}
 
     /**
@@ -28,6 +32,21 @@ class LeadService
     public function list(array $filters): LengthAwarePaginator
     {
         return $this->leads->paginate($filters, $filters['per_page'] ?? self::PER_PAGE);
+    }
+
+    /**
+     * Scores the new lead and starts the workflows waiting for one.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function create(array $attributes, User $actor): Lead
+    {
+        $lead = $this->intake->add($attributes);
+
+        $this->audit->record('lead.created', $actor, ['lead_id' => $lead->getKey()], workspaceId: $lead->workspace_id);
+        $this->automation->raise(TriggerType::LeadCreated, ['lead_id' => $lead->getKey()]);
+
+        return $this->leads->loadAssignedAgent($lead->refresh());
     }
 
     /**
@@ -52,6 +71,7 @@ class LeadService
                 'lead_id' => $lead->getKey(),
                 'changed' => $changed,
             ], workspaceId: $lead->workspace_id);
+            $this->automation->raise(TriggerType::LeadUpdated, ['lead_id' => $lead->getKey(), 'changed' => $changed]);
         }
 
         return $this->leads->loadAssignedAgent($lead);

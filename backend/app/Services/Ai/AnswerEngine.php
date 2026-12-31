@@ -21,6 +21,9 @@ class AnswerEngine
 
     private const NO_ANSWER = 'NO_ANSWER';
 
+    /** A shorter question, such as "What does it cost?", means nothing without the rest of the message. */
+    private const MIN_QUESTION_TERMS = 3;
+
     private const HANDOFF = 'The knowledge base does not cover this question, so it has been flagged for a teammate to follow up.';
 
     private const INSTRUCTIONS = <<<'TEXT'
@@ -46,10 +49,35 @@ class AnswerEngine
         $startedAt = hrtime(true);
 
         $previousQuestion = collect($history)->where('role', 'user')->last()['content'] ?? '';
-        $result = $this->retriever->retrieve($question, $previousQuestion);
+        $result = $this->retrieve($question, $previousQuestion);
 
         return ($result->chunks === [] ? null : $this->answerWithModel($question, $history, $result, $startedAt))
             ?? $this->answerLocally($question, $result, $startedAt);
+    }
+
+    /**
+     * Customers often write a few sentences around their question. When the
+     * documents cover too little of the whole message, only the question counts.
+     */
+    private function retrieve(string $message, string $previousQuestion): RetrievalResult
+    {
+        $result = $this->retriever->retrieve($message, $previousQuestion);
+
+        if ($result->confidence >= config('nexusflow.ai.confidence_threshold')) {
+            return $result;
+        }
+
+        $sentences = $this->analyzer->sentences($message);
+        $questions = array_filter($sentences, fn (string $sentence): bool => str_ends_with($sentence, '?'));
+        $question = implode(' ', $questions);
+
+        if (count($questions) === count($sentences) || count(array_unique($this->analyzer->terms($question))) < self::MIN_QUESTION_TERMS) {
+            return $result;
+        }
+
+        $focused = $this->retriever->retrieve($question);
+
+        return $focused->confidence > $result->confidence ? $focused : $result;
     }
 
     /**

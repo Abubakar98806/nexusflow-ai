@@ -101,8 +101,28 @@ export function parsePassage(passage: string): { heading: string | null; blocks:
   return { heading, blocks }
 }
 
+/** Where the quotes are in a text, in reading order. Quotes that overlap become one. */
+export function findQuotes(text: string, quotes: string[]): Array<[start: number, end: number]> {
+  const found = quotes
+    .map((quote) => findQuote(text, quote))
+    .filter((range) => range !== null)
+    .sort((a, b) => a[0] - b[0])
+  const ranges: Array<[start: number, end: number]> = []
+
+  for (const [start, end] of found) {
+    const last = ranges.at(-1)
+    if (last && start <= last[1]) {
+      last[1] = Math.max(last[1], end)
+    } else {
+      ranges.push([start, end])
+    }
+  }
+
+  return ranges
+}
+
 /** Where a quote starts and ends in a text, whatever its line breaks. Long quotes are cut with "...". */
-export function findQuote(text: string, quote: string): [start: number, end: number] | null {
+function findQuote(text: string, quote: string): [start: number, end: number] | null {
   const words = quote
     .replace(/\.\.\.$/, '')
     .trim()

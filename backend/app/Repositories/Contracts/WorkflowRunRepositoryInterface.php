@@ -5,6 +5,7 @@ namespace App\Repositories\Contracts;
 use App\Models\Workflow;
 use App\Models\WorkflowRun;
 use Carbon\CarbonInterface;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
 /**
@@ -12,6 +13,13 @@ use Illuminate\Support\Collection;
  */
 interface WorkflowRunRepositoryInterface
 {
+    /**
+     * Newest first, with the person who started each run.
+     *
+     * @return LengthAwarePaginator<int, WorkflowRun>
+     */
+    public function paginateFor(Workflow $workflow, int $perPage): LengthAwarePaginator;
+
     /**
      * @param  array<string, mixed>  $attributes
      */
@@ -23,9 +31,11 @@ interface WorkflowRunRepositoryInterface
     public function update(WorkflowRun $run, array $attributes): void;
 
     /**
+     * Runs started from the first moment up to, but not including, the second.
+     *
      * @return object{total: int|string, duration: mixed, completed: int|string|null, failed: int|string|null}
      */
-    public function totalsSince(CarbonInterface $since): object;
+    public function totalsBetween(CarbonInterface $from, CarbonInterface $until): object;
 
     /**
      * Days without runs are missing.

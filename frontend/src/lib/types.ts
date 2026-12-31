@@ -151,7 +151,7 @@ export interface TeamMember {
   job_title: string | null
 }
 
-export type NodeType = 'trigger' | 'condition' | 'ai_answer' | 'ai_classify' | 'update_lead' | 'assign_lead' | 'notify_team' | 'http_request'
+export type NodeType = 'trigger' | 'condition' | 'ai_answer' | 'ai_classify' | 'create_lead' | 'update_lead' | 'assign_lead' | 'notify_team' | 'http_request'
 
 export type TriggerType = 'manual' | 'lead_created' | 'lead_updated' | 'conversation_escalated' | 'webhook'
 
@@ -192,6 +192,8 @@ export interface WorkflowRun {
   id: number
   workflow_id: number
   status: 'running' | 'completed' | 'failed'
+  /** Null for runs that started by themselves. */
+  started_by: string | null
   trigger_payload: Record<string, unknown>
   execution_trace: TraceStep[]
   duration_ms: number | null
@@ -204,6 +206,8 @@ export interface Workflow {
   name: string
   description: string | null
   trigger_type: TriggerType
+  /** Only sent to people who can edit workflows. */
+  webhook_token?: string | null
   is_active: boolean
   nodes: GraphNode[]
   edges: GraphEdge[]
@@ -249,6 +253,17 @@ export interface Lead {
   created_at: string
 }
 
+export interface NewLead {
+  name: string
+  email: string
+  company: string
+  job_title: string | null
+  company_size: number | null
+  source: string
+  deal_value: number | null
+  message: string | null
+}
+
 export interface LeadPatch {
   status?: LeadStatus
   assigned_agent_id?: number | null
@@ -263,6 +278,8 @@ export interface LeadFilters {
   sentiment?: LeadSentiment | ''
   intent?: LeadIntent | ''
   min_score?: number | ''
+  /** 1 leaves out leads that were won or lost. */
+  open?: 1
   sort?: 'score' | 'deal_value_cents' | 'last_activity_at' | 'created_at' | 'name'
   direction?: 'asc' | 'desc'
   per_page?: number
@@ -313,6 +330,8 @@ export interface AnalyticsOverview {
   }
   workflows: { executions: number; completed: number; failed: number; success_rate: number | null; avg_duration_ms: number }
   leads: {
+    /** Leads that arrived in this period; the other figures count every lead. */
+    added: number
     total: number
     hot: number
     avg_score: number
@@ -323,5 +342,11 @@ export interface AnalyticsOverview {
   }
   knowledge: { documents: number; tokens: number }
   daily: DailyMetrics[]
+  /** The same number of days before this period. */
+  previous: {
+    ai: { conversations: number; deflection_rate: number | null; answers: number; avg_response_latency_ms: number }
+    workflows: { executions: number; success_rate: number | null }
+    leads: { added: number }
+  }
   platform: PlatformMetrics | null
 }

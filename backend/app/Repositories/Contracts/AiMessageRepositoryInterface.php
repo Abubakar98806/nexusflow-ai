@@ -26,9 +26,11 @@ interface AiMessageRepositoryInterface
     public function create(AiConversation $conversation, array $attributes): AiMessage;
 
     /**
+     * Answers given from the first moment up to, but not including, the second.
+     *
      * @return object{total: int|string, latency: mixed, confidence: mixed, prompt_tokens: int|string|null, completion_tokens: int|string|null}
      */
-    public function answerTotalsSince(CarbonInterface $since): object;
+    public function answerTotalsBetween(CarbonInterface $from, CarbonInterface $until): object;
 
     /**
      * Average latency and used tokens per day. Days without answers are missing.

@@ -3,6 +3,7 @@
 namespace App\Repositories\Contracts;
 
 use App\Models\Lead;
+use Carbon\CarbonInterface;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 
@@ -22,6 +23,13 @@ interface LeadRepositoryInterface
 
     public function find(int $id): ?Lead;
 
+    public function findByEmail(string $email): ?Lead;
+
+    /**
+     * Stores a new lead or the changes made to an existing one.
+     */
+    public function save(Lead $lead): void;
+
     public function loadAssignedAgent(Lead $lead): Lead;
 
     /**
@@ -39,12 +47,17 @@ interface LeadRepositoryInterface
     public function openLeadsPerAgent(array $agentIds, Lead $except): Collection;
 
     /**
-     * hot counts leads from this score up; pipeline is the value in cents of
-     * everything neither won nor lost.
+     * hot counts open leads from this score up; pipeline is the value in cents
+     * of the open leads. Open means neither won nor lost.
      *
      * @return object{total: int|string, score: mixed, hot: int|string|null, pipeline: int|string|null}
      */
     public function totals(int $hotScore): object;
+
+    /**
+     * Leads that arrived from the first moment up to, but not including, the second.
+     */
+    public function countBetween(CarbonInterface $from, CarbonInterface $until): int;
 
     /**
      * @param  'status'|'sentiment'|'intent'  $column
